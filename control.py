@@ -38,6 +38,7 @@ class Console:
         self.stop = threading.Event()
         self.lock = threading.RLock()
         self.owner = None
+        self.reclaim_after_recovery = False
         self.filelock = None
         self.feedback = None
         self.last_lease = 0
@@ -77,6 +78,7 @@ class Console:
             self._poll_wakeup.set()
             return {**self.state, 'connected':bool(self.state.get('connected') and time.time()-self.state.get('sample_time',0)<3),
                     'telemetry_paused':not self.owner and time.time()-self.state.get('sample_time',0)>=3, 'owned':self.owner is not None, 'mine':bool(token and token==self.owner),
+                    'reclaim_after_recovery':bool(token and token==self.owner and self.reclaim_after_recovery),
                     'lease_seconds':max(0,10-(time.monotonic()-self.last_lease)) if self.owner else 0,
                     'recovery_only':self.recovery_only, 'estopped':self.estopped or self.state.get('readings',{}).get('health',{}).get('safety',{}).get('emergency_stop_active',False), 'fault':self.fault, 'drive':{k:v for k,v in self.drive.items() if k!='until'},
                     'job':{k:v for k,v in (self.job or {}).items() if k not in ('stop','thread')},
@@ -97,6 +99,7 @@ class Console:
                 self.filelock.write(f'{os.getpid()} quanta-console web control\n');self.filelock.flush()
                 # Only an explicit take-control click enters SDK mode.
                 self.owner = secrets.token_urlsafe(32)
+                self.reclaim_after_recovery = False
                 self._poll_wakeup.set()
                 self.last_lease = time.monotonic()
                 self.fault = None
@@ -273,6 +276,8 @@ class Console:
                 try:
                     worker(job)
                     job['state']='cancelled' if job['stop'].is_set() else 'succeeded'
+                    if name=='motor-recovery' and job['state']=='succeeded':
+                        self.reclaim_after_recovery = True
                 except Exception as e:
                     job.update(state='failed',error=str(e));self.log('job_failed',job=name,error=str(e))
                 finally:
@@ -433,7 +438,8 @@ class Console:
         if seconds>180: raise ValueError('单次末端运动过大，请分段操作')
         slerp=Slerp([0,1],Rotation.from_quat([r0.as_quat(),r1.as_quat()]))
         def work(job):
-            start=time.monotonic();completed=False
+            self.joints(side, wait=5)
+            start=time.monotonic();completed=False;sent=False
             try:
                 while not job['stop'].is_set():
                     a=min(1,(time.monotonic()-start)/seconds)
@@ -443,8 +449,10 @@ class Console:
                     pos=p0+(p1-p0)*a;quat=slerp([a]).as_quat()[0]
                     if np.linalg.norm(pos-actual)>.05: raise RuntimeError('末端跟随误差超过50mm')
                     if (angle(measured).inv()*slerp([a])[0]).magnitude()>.4: raise RuntimeError('末端角度跟随误差超过0.4rad')
+                    if job['stop'].is_set():return
                     self.rpc(service+'/SetEndPose',{'position':dict(zip(('x','y','z'),pos)),
                              'orientation':dict(zip(('x','y','z','w'),quat))},.4)
+                    sent=True
                     job['progress']=a
                     if a==1: break
                     job['stop'].wait(.05)
@@ -460,7 +468,7 @@ class Console:
                             completed=True;job['phase']='command_sent';break
                         job['stop'].wait(.05)
             finally:
-                if not completed and not self.estopped:
+                if sent and not completed and not self.estopped:
                     self.rpc(service+'/SetEndPose',self.current_pose(side),.5)
         return self.start_job('pose-'+side,work)
 

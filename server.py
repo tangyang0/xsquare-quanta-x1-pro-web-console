@@ -148,7 +148,10 @@ def joints(request:Request,body:dict):
 def pose(request:Request,body:dict):
     own(request)
     if body.get('side') not in ('left','right'):raise ValueError('机械臂必须是left或right')
-    return console.move_pose(body['side'],body['xyz'],body['rpy'],body.get('speed',.025),body.get('angular_speed',math.radians(10)))
+    # Right pose_cmd was followed by left-joint output on the dual-arm controller.
+    # Stale clients must not reach SetEndPose, including its error/hold path.
+    console.log('pose_blocked', side=body['side'])
+    raise RuntimeError('双臂控制器曾带动非目标臂，已禁止末端下发。未发送运动指令。')
 @app.post('/api/gripper')
 def gripper(request:Request,body:dict):
     own(request)
@@ -166,7 +169,8 @@ def mode(request:Request,body:dict):
     own(request)
     if console.job and console.job['state']=='running':raise RuntimeError('请先停止当前运动任务再切换模式')
     kind=body.get('kind');value=int(body['value'])
-    if kind=='manipulator' and value in (0,1,2):key='RobotControl/SetManipulatorControlMode';data={'mode':value}
+    if kind=='manipulator' and value==0:raise RuntimeError('检测到非目标臂运动，末端模式已停用')
+    if kind=='manipulator' and value in (1,2):key='RobotControl/SetManipulatorControlMode';data={'mode':value}
     elif kind=='work' and value in (0,1,2,3):key='System/SetWorkMode';data={'mode':value}
     elif kind=='chassis' and value in (0,1,2):key='ChassisController/SetControlMode';data={'mode':value}
     elif kind=='navigation' and value in (0,1):key='Navigation/SetNavigationMode';data={'mode':value}
@@ -225,7 +229,7 @@ def motor_status():return motor_recovery()
 def recover_motors(request:Request,body:dict):
     owner = token(request)
     console.require(owner,allow_estop=True)
-    if body.get('confirmed_scope')!='whole_robot':raise ValueError('请确认恢复范围包含双臂和升降柱，原厂初始化可能包含升降回零')
+    if body.get('confirmed_scope')!='whole_robot':raise ValueError('请确认恢复范围包含双臂和升降柱，初始化期间可能发生移动')
     def work(job):
         with console.lock:
             console.estopped = True
