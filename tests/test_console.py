@@ -321,9 +321,28 @@ class ConsoleTests(unittest.TestCase):
         self.assertFalse(any(k=='LiftController/SetLiftPosition' for _,k,_ in self.sdk.calls))
     def test_mode_route_reports_success_and_logs(self):
         headers=self.claim()
-        result=self.client.post('/api/mode',json={'kind':'manipulator','value':0},headers=headers)
+        result=self.client.post('/api/mode',json={'kind':'manipulator','value':1},headers=headers)
         self.assertEqual(result.status_code,200,result.text)
-        self.assertEqual(self.sdk.mode,0)
+        self.assertEqual(self.sdk.mode,1)
+
+    def test_block_cartesian_requests_even_from_old_pages(self):
+        headers=self.claim()
+        self.sdk.calls.clear()
+        result=self.client.post('/api/mode',json={'kind':'manipulator','value':0},headers=headers)
+        self.assertEqual(result.status_code,409)
+        for side in ('left','right'):
+            response=self.client.post('/api/pose',json={'side':side,'xyz':[.008,0,0],'rpy':[0]*3},headers=headers)
+            self.assertEqual(response.status_code,409,response.text)
+            self.assertIn('非目标臂',response.json()['detail'])
+        self.assertFalse(any(k.endswith(('/SetEndPose','/SetManipulatorControlMode')) for _,k,_ in self.sdk.calls))
+
+    def test_missing_feedback_never_sends_hold_pose(self):
+        self.claim();self.sdk.mode=0
+        with patch.object(self.console,'joints',side_effect=RuntimeError('no feedback')):
+            self.console.move_pose('right',[.008,0,0],[0]*3)
+            self.console.job['thread'].join(timeout=2)
+        self.assertEqual(self.console.job['state'],'failed')
+        self.assertFalse(any(k.endswith('/SetEndPose') for _,k,_ in self.sdk.calls))
     def test_lease_expiry_releases_hardware_lock(self):
         self.claim();self.console.last_lease-=11
         deadline=time.monotonic()+2
@@ -396,8 +415,7 @@ class ConsoleTests(unittest.TestCase):
     def test_normal_pose_residual_keeps_final_target(self):
         headers=self.claim();self.sdk.mode=0
         self.console.joints=lambda side,wait=0:np.zeros(6)
-        result=self.client.post('/api/pose',json={'side':'right','xyz':[.008,0,0],'rpy':[0,0,0],'speed':.02},headers=headers)
-        self.assertEqual(result.status_code,200,result.text)
+        self.console.move_pose('right',[.008,0,0],[0,0,0],.02)
         self.console.job['thread'].join(timeout=3)
         self.assertEqual(self.console.job['state'],'succeeded',self.console.job)
         self.assertAlmostEqual(self.console.job['residual_mm'],8)
