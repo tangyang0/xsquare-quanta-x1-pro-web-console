@@ -135,6 +135,14 @@ def drive(request:Request,body:dict):
     return {'ok':True}
 @app.post('/api/lift')
 def lift(request:Request,body:dict):own(request);return console.lift(body['target'],body.get('speed',.05))
+def skydive_profile(request, body):
+    if body.get('profile') != 'skydive':
+        return {}
+    if not request.client or request.client.host != '127.0.0.1' or request.url.port != 8089:
+        raise PermissionError('Skydive 速度仅适用于 8089 控制台')
+    return {'skydive': True}
+
+
 @app.post('/api/joints')
 def joints(request:Request,body:dict):
     own(request);sides=body.get('sides',[body.get('side','right')])
@@ -143,17 +151,17 @@ def joints(request:Request,body:dict):
     if len(sides) == 2 and sides[0] != sides[1] and targets == [[0]*6, [0]*6]:
         console.log('legacy_dual_arm_home_rejected')
         raise RuntimeError('双臂全零目标已改用原厂回零。请刷新网页，再点击“双臂回0（原厂）”。')
-    return console.move_joints(sides,targets,body.get('speed',math.radians(5)))
+    return console.move_joints(sides,targets,body.get('speed',math.radians(5)),**skydive_profile(request,body))
 @app.post('/api/pose')
 def pose(request:Request,body:dict):
     own(request)
     if body.get('side') not in ('left','right'):raise ValueError('机械臂必须是left或right')
-    return console.move_pose(body['side'],body['xyz'],body['rpy'],body.get('speed',.025),body.get('angular_speed',math.radians(10)))
+    return console.move_pose(body['side'],body['xyz'],body['rpy'],body.get('speed',.025),body.get('angular_speed',math.radians(10)),**skydive_profile(request,body))
 @app.post('/api/gripper')
 def gripper(request:Request,body:dict):
     own(request)
     if body.get('side') not in ('left','right'):raise ValueError('机械臂必须是left或right')
-    return console.gripper(body['side'],body['target'],body.get('speed'))
+    return console.gripper(body['side'],body['target'],body.get('speed'),**skydive_profile(request,body))
 @app.post('/api/head')
 def head(request:Request,body:dict):
     own(request)

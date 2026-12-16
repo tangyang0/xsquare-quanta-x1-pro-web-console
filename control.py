@@ -31,6 +31,38 @@ def angle(pose):
     return Rotation.from_quat([q.get(k,0) for k in ('x','y','z','w')])
 
 
+SKYDIVE_HZ = 200
+SKYDIVE_ACCEL = 3.91
+# Demo travels 0.275 SDK units during the 400 ms interpolation phase.
+SKYDIVE_GRIP_RATE = .275 / .4
+
+
+def wait_tick(job, start):
+    # Skip missed deadlines instead of queuing bursts of setpoints.
+    now = time.monotonic()
+    tick = int((now - start) * SKYDIVE_HZ) + 1
+    job['stop'].wait(max(0, start + tick / SKYDIVE_HZ - now))
+
+
+def joint_timing(distance, speed):
+    # Symmetric trapezoid, triangular for short moves.
+    ramp = min(speed / SKYDIVE_ACCEL, math.sqrt(distance / SKYDIVE_ACCEL))
+    total = max(.5, 2 * ramp, distance / speed + ramp)
+    return total, ramp
+
+
+def joint_fraction(t, total, ramp):
+    if t >= total:
+        return 1.
+    if not ramp:
+        return t / total
+    if t < ramp:
+        return t*t / (2*ramp*(total-ramp))
+    if t > total-ramp:
+        return 1 - (total-t)**2 / (2*ramp*(total-ramp))
+    return (t-ramp/2) / (total-ramp)
+
+
 class Console:
     def __init__(self, sdk=None):
         self.sdk = sdk or RobotSDK()
@@ -307,8 +339,8 @@ class Console:
                 raise
         return self.start_job('lift',work)
 
-    def move_joints(self, sides, targets, speed=math.radians(5)):
-        self.require_arm_ready(1,sides);speed=finite(speed,math.radians(.2),math.radians(30))
+    def move_joints(self, sides, targets, speed=math.radians(5), *, skydive=False):
+        self.require_arm_ready(1,sides);speed=finite(speed,math.radians(.2),1.12 if skydive else math.radians(30))
         if len(sides)!=len(targets) or len(set(sides))!=len(sides):raise ValueError('机械臂与目标数量不匹配')
         for side,q in zip(sides,targets):
             info=self.hardware['arms'][side]
@@ -316,7 +348,9 @@ class Console:
             for i,v in enumerate(q): finite(v,info['lower'][i],info['upper'][i])
         def work(job):
             initial=[self.joints(s,wait=5) for s in sides]
-            duration=max(.5,max(float(np.max(np.abs(np.array(q)-p)))/speed for p,q in zip(initial,targets)))
+            distance=max(float(np.max(np.abs(np.array(q)-p))) for p,q in zip(initial,targets))
+            duration,ramp=joint_timing(distance,speed) if skydive else (max(.5,distance/speed),0)
+            elapsed=0.
             start=time.monotonic();previous=start;a=0.;last_goals=initial;last_log=0;completed=False
             job['request']={'sides':sides,'targets':targets,'speed_rad_s':speed}
             try:
@@ -324,7 +358,9 @@ class Console:
                     now=time.monotonic();dt=min(.1,max(0,now-previous));previous=now
                     measured=[self.joints(side) for side in sides]
                     lag=max(float(np.max(np.abs(goal-cur))) for goal,cur in zip(last_goals,measured))
-                    if lag<.06:a=min(1,a+dt/duration)
+                    if lag<.06:
+                        elapsed += min(dt,.01) if skydive else dt
+                        a=joint_fraction(elapsed,duration,ramp)
                     if now-start>max(15,duration*3+8):raise RuntimeError('机械臂响应过慢或受阻，已停止；请检查实际控制器和现场')
                     goals=[]
                     for side,p,q,current in zip(sides,initial,targets,measured):
@@ -338,7 +374,8 @@ class Console:
                         self.log('joint_sample',job_id=job['id'],sides=sides,target=[v.tolist() for v in goals],measured=[v.tolist() for v in measured],speed_rad_s=speed)
                         last_log=now
                     if a==1: break
-                    job['stop'].wait(.05)
+                    if skydive: wait_tick(job,start)
+                    else: job['stop'].wait(.05)
                 if not job['stop'].is_set():
                     job['phase']='checking_feedback'
                     # Sending the requested trajectory and exact motor arrival are
@@ -419,9 +456,10 @@ class Console:
             raise RuntimeError('末端位姿反馈过期或坐标系不一致')
         return value['pose']
 
-    def move_pose(self, side, xyz, rpy, speed=.025, angular_speed=math.radians(10)):
+    def move_pose(self, side, xyz, rpy, speed=.025, angular_speed=math.radians(10), *, skydive=False):
         self.require_arm_ready(0,[side])
-        speed=finite(speed,.002,.05);angular_speed=finite(angular_speed,math.radians(1),math.radians(20))
+        speed=finite(speed,.002,.30 if skydive else .05)
+        angular_speed=finite(angular_speed,math.radians(1),1.0 if skydive else math.radians(20))
         for v in xyz: finite(v,-1.2,1.2)
         for v in rpy: finite(v,-math.pi,math.pi)
         if len(xyz)!=3 or len(rpy)!=3: raise ValueError('位置和姿态均需要3项')
@@ -447,7 +485,8 @@ class Console:
                              'orientation':dict(zip(('x','y','z','w'),quat))},.4)
                     job['progress']=a
                     if a==1: break
-                    job['stop'].wait(.05)
+                    if skydive: wait_tick(job,start)
+                    else: job['stop'].wait(.05)
                 if not job['stop'].is_set():
                     until=time.monotonic()+.5
                     while not job['stop'].is_set():
@@ -464,20 +503,27 @@ class Console:
                     self.rpc(service+'/SetEndPose',self.current_pose(side),.5)
         return self.start_job('pose-'+side,work)
 
-    def gripper(self, side, target, speed=None):
+    def gripper(self, side, target, speed=None, *, skydive=False):
         info=self.hardware['arms'][side];target=finite(target,info['gripper_closed_rad'],info['gripper_open_rad'])
         travel = info['gripper_open_rad'] - info['gripper_closed_rad']
-        speed = finite(min(.5, .30 * travel) if speed is None else speed, .01, .5)
+        speed = finite(min(.5, .30 * travel) if speed is None else speed, .01, SKYDIVE_GRIP_RATE if skydive else .5)
         self.require_motion_controller((side+'_gripper_controller',),'左夹爪' if side=='left' else '右夹爪')
         service=side.title()+'GripperController'
         def work(job):
-            initial=self.rpc(service+'/GetPosition')['position'];duration=max(.2,abs(target-initial)/speed);start=time.monotonic()
+            initial=self.rpc(service+'/GetPosition')['position']
+            duration=max(.4 if skydive else .2,abs(target-initial)/speed)
+            start=time.monotonic()
             while not job['stop'].is_set():
                 a=min(1,(time.monotonic()-start)/duration)
+                if skydive:
+                    a=a*a*(3-2*a)
                 self.rpc(service+'/SetPosition',{'position':initial+(target-initial)*a},.4)
                 job['progress']=a
                 if a==1: break
-                job['stop'].wait(.05)
+                if skydive: wait_tick(job,start)
+                else: job['stop'].wait(.05)
+            if skydive and not job['stop'].wait(max(0,start+duration+.1-time.monotonic())):
+                job['measured_position']=self.rpc(service+'/GetPosition')['position']
         return self.start_job('gripper-'+side,work)
 
     def head(self, yaw, pitch, speed=math.radians(8)):
