@@ -1,0 +1,135 @@
+/* One viewport. Only the controls scroll. */
+body {overflow:hidden}
+.shell {display:block;min-height:0}
+.workspace {height:100dvh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+.topbar {position:static;min-height:0;padding:10px 16px;flex-wrap:nowrap}
+.brand {margin:0;padding:0;font-size:16px}
+.brand small {font:600 10px/1.4 system-ui;letter-spacing:1.3px}
+.top-actions {justify-content:flex-end}
+.notice,main,footer {max-width:none;width:100%;margin:0}
+.notice {border-radius:0;padding:6px 16px;gap:10px}
+.notice strong {display:inline}
+main {display:grid;grid-template-columns:minmax(0,44fr) minmax(0,56fr);gap:14px;padding:12px 16px 0;min-height:0}
+footer {display:flex;align-items:center;justify-content:space-between;padding:4px 16px;font-size:11px}
+.help {background:none;color:var(--accent);border:0;padding:4px 0}
+#cameraCard {display:grid;grid-template-rows:auto minmax(0,1fr);margin:0;padding:12px;min-height:0}
+#cameraCard .card-heading {margin-bottom:10px}
+#cameraToggle {padding:6px 12px;min-height:34px}
+.feeds,.wrist-grid {display:grid;gap:8px;min-height:0;min-width:0}
+.feeds {grid-template-columns:1fr;grid-template-rows:minmax(0,3fr) minmax(0,2fr)}
+.wrist-grid {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);margin:0}
+#cameraCard .camera-frame {aspect-ratio:auto;min-height:0}
+.camera-frame img {object-fit:contain}
+.camera-label {inset:0 auto auto 0;border-radius:0 0 8px 0;border:0;padding:3px 8px;background:#090e1ab8}
+.controls {display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0;min-width:0;container-type:inline-size}
+#nav,#armTabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0;overflow:visible}
+#nav a,#armTabs button {display:flex;justify-content:center;align-items:center;gap:7px;font-size:13px;font-weight:500;white-space:nowrap;padding:8px 2px;min-height:37px;border-radius:8px}
+#nav a:not(.active) {background:var(--panel);border-color:var(--line)}
+#nav a:hover {border-color:var(--accent)}
+#nav .icon {width:16px;height:16px}
+#panelScroll {overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin;scrollbar-color:#455578 transparent;scrollbar-gutter:stable;padding-right:4px}
+#armTabs {position:sticky;top:0;z-index:2;background:var(--bg);padding:0 0 8px}
+#armTabs button {background:#171e2b;border:1px solid var(--line);color:#bdcbe2}
+#armTabs button[aria-pressed=true] {background:#99b3ff;color:#111d3a;font-weight:700}
+#armTabs button:hover {border-color:#baccff}
+.arm-pane {display:none}
+#armCards[data-pane=joint] .joint,#armCards[data-pane=pose] .pose,
+#armCards[data-pane=grip] .grip,#armCards[data-pane=power] .power {display:block}
+.controls .card {padding:13px;margin-bottom:10px}
+.controls .card-heading {margin-bottom:8px}
+.controls .two-col,.metric-grid {gap:10px}
+.controls .button {font-size:12px;padding:8px 10px;min-height:35px}
+.controls .button-row {gap:6px}
+#arms .inline-notice {display:flex;padding:7px 9px;gap:6px;margin-bottom:6px}
+#arms .mode-label {flex:auto;margin:0;gap:5px;font-size:12px}
+#arms #bothHomeButton {width:auto;padding:7px 11px;min-height:35px;font-size:13px}
+.arm-status {margin-bottom:7px;gap:2px 12px}
+.arm-status p {font-size:11px;overflow-wrap:anywhere}
+#armCards .card h3 {color:#b5c8ff;font-size:15px}
+#armCards .card:nth-child(2) h3 {color:#8be3c6}
+.arm-live {margin:6px 0;padding:8px;line-height:1.5;overflow-wrap:anywhere}
+.arm-section-title {margin:8px 0;padding-top:7px}
+.joint-row {margin:6px 0;grid-template-columns:20px minmax(0,1fr) 76px}
+.joint-row input[type=number] {font-size:13px}
+.controls label {min-width:0;margin:7px 0}
+.controls :is(input,textarea,select) {min-width:0}
+.controls input:not([type=range]),.controls select {padding:7px;min-height:34px;margin-top:4px}
+.controls .joint-row input[type=number] {margin:0;min-height:30px}
+.controls .gripper-row input[type=range] {margin:0}
+.arm-pane.grip .button-row {display:grid;grid-template-columns:1fr 1fr;margin:12px 0}
+.arm-pane.grip .button-row button {height:46px;font-size:15px;color:#c7d7ff}
+.arm-pane.grip .button-row button:disabled {color:#8390a8}
+.metric-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+.overview-grid {display:block}
+#overview .stack {display:grid;grid-template-columns:1fr}
+.sensor-grid {grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+.sensor-button {min-width:0;overflow-wrap:anywhere}
+.job-bar {position:static;grid-row:4;grid-column:1;padding:7px 14px;box-shadow:none;border-radius:0}
+.workspace:has(.job-bar:not(.hidden)) {grid-template-rows:auto auto minmax(0,1fr) auto auto}
+.toasts {max-width:min(42vw,430px);bottom:42px;left:auto;pointer-events:none;overflow-wrap:anywhere}
+dialog {margin:auto 6vw auto auto;width:min(440px,44vw)}
+dialog::backdrop {background:#04081155;backdrop-filter:none}
+@container (max-width:680px) {
+ .controls .two-col:not(#armCards) {grid-template-columns:1fr}
+ #arms .inline-notice {display:grid;grid-template-columns:1fr 1fr 1fr}
+ #arms .mode-label {grid-area:1/1/2/3}
+ #arms #bothHomeButton {grid-area:1/3;width:100%}
+ #arms .inline-notice .button {padding:6px 2px;grid-column:auto}
+ #armCards .card {padding:10px}
+ .pose-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .event {grid-template-columns:auto 1fr}
+ .event span {grid-column:1/-1}
+}
+@container (max-width:495px) {
+ #nav .icon {display:none}
+ #nav a,#armTabs button {font-size:12px}
+ #armCards {grid-template-columns:1fr}
+ #arms:has([data-pane=grip]#armCards) #armCards {grid-template-columns:1fr 1fr}
+ .arm-pane.grip .button-row {grid-template-columns:1fr}
+}
+@media(max-width:950px) {
+ .topbar {display:flex;padding:7px 10px}
+ .brand small {display:none}
+ .top-actions {display:flex;gap:5px}
+ main {gap:8px;padding:8px 8px 0;grid-template-columns:minmax(0,40fr) minmax(0,60fr)}
+ #cameraCard {padding:7px}
+ .controls .two-col {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .controls #chassis .two-col,.controls #modes .two-col,.controls #sdk .two-col {grid-template-columns:1fr}
+}
+@media(max-width:760px) {
+ .topbar {display:grid;grid-template-columns:1fr 1.5fr 1fr .8fr}
+ .top-actions {display:contents}
+ .brand {grid-column:span 2}
+ .notice {padding:4px 8px}
+ .notice:not(.locked) div span {display:none}
+ main {grid-template-columns:100%;grid-template-rows:minmax(0,28%) minmax(0,1fr)}
+ #cameraCard {position:relative;display:block;padding:4px}
+ #cameraCard .card-heading {position:absolute;z-index:1;right:4px;top:4px}
+ #cameraCard h3,#cameraCard #cameraStatus {display:none}
+ #cameraToggle {font-size:11px;padding:3px 6px;min-height:27px;background:#111a2fda}
+ .feeds {grid-template-columns:1.45fr 1fr 1fr;grid-template-rows:100%;height:100%;gap:3px}
+ .wrist-grid {display:contents}
+ .camera-label {padding:2px;font-size:10px}
+ dialog {width:95vw;margin:auto auto 10px;padding:16px}
+ .toasts {max-width:94%;right:3%}
+ footer {padding:1px 8px;font-size:10px}
+}
+/* Numeric targets stay in predictable positions alongside live feedback. */
+.joint-inputs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:6px 0}
+.joint-inputs .joint-row {display:flex;gap:4px;align-items:center;margin:0}
+.joint-inputs .joint-row input[type=range] {display:none}
+.joint-inputs .joint-row input[type=number] {width:0;flex:1;min-height:34px;padding:5px}
+.arm-pane.joint label {display:flex;align-items:center;justify-content:space-between;gap:5px}
+.arm-pane.joint label input {width:42%;margin:0}
+.arm-pane.joint .button-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.arm-pane.joint .button {padding:6px 2px}
+.arm-pane.joint .button .icon {display:none}
+.arm-live {font-size:11px;white-space:pre-line}
+@container (max-width:590px) {
+ .joint-inputs {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .arm-pane.grip .button-row .button {padding:6px 1px;font-size:13px}
+ .arm-pane.grip .button .icon {display:none}
+}
+@media(max-width:760px) {
+ .controls #armCards:not([data-pane=grip]) {grid-template-columns:1fr}
+}
