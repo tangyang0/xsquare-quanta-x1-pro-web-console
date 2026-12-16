@@ -337,7 +337,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertFalse(any(k.endswith(('/SetEndPose','/SetManipulatorControlMode')) for _,k,_ in self.sdk.calls))
 
     def test_missing_feedback_never_sends_hold_pose(self):
-        self.claim();self.sdk.mode=0
+        self.claim()
         with patch.object(self.console,'joints',side_effect=RuntimeError('no feedback')):
             self.console.move_pose('right',[.008,0,0],[0]*3)
             self.console.job['thread'].join(timeout=2)
@@ -412,15 +412,83 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(self.console.job['state'],'succeeded',self.console.job)
         self.assertAlmostEqual(self.console.job['residual_mm'],6)
         self.assertAlmostEqual(self.sdk.height,.498)
-    def test_normal_pose_residual_keeps_final_target(self):
-        headers=self.claim();self.sdk.mode=0
+    def test_ik_never_writes_unreachable_path(self):
+        self.claim()
         self.console.joints=lambda side,wait=0:np.zeros(6)
-        self.console.move_pose('right',[.008,0,0],[0,0,0],.02)
+        self.console.move_pose('right',[.008,0,0],[0]*3)
+        self.console.job['thread'].join(timeout=2)
+        self.assertIn('不可达',self.console.job['error'])
+        self.assertFalse(any(k.endswith(('/SetEndPose','/SetJointPositions')) for _,k,_ in self.sdk.calls))
+
+    def pose_request(self,side,headers):
+        return self.client.post('/api/pose',json={'side':side,'frame':side+'_arm_neutral',
+            'execution':'single_arm_ik','xyz':[.008,0,.005],'rpy':[0,0,0],'speed':.02},headers=headers)
+
+    @patch('pose_path.validate_scene')
+    def test_single_arm_ik_both_sides(self,scene):
+        headers=self.claim()
+        self.console.joints=lambda side,wait=0:np.array(self.sdk.q[side])
+        for side in ('right','left'):
+            self.sdk.calls.clear()
+            response=self.pose_request(side,headers)
+            self.assertEqual(response.status_code,200,response.text)
+            self.console.job['thread'].join(timeout=3)
+            self.assertEqual(self.console.job['state'],'succeeded',self.console.job)
+            self.assertLess(self.console.job['residual_mm'],.01)
+            self.assertEqual({k for _,k,d in self.sdk.calls if k.endswith(('/SetEndPose','/SetJointPositions'))},
+                             {side.title()+'ArmController/SetJointPositions'})
+            self.assertEqual(scene.call_args.args[0][0],side+'_arm_joint1')
+
+    @patch('pose_path.validate_scene')
+    def test_normal_pose_residual_keeps_final_target(self,scene):
+        headers=self.claim()
+        self.console.joints=lambda side,wait=0: np.array(self.sdk.q[side])*.98
+        result=self.pose_request('right',headers)
+        self.assertEqual(result.status_code,200,result.text)
         self.console.job['thread'].join(timeout=3)
         self.assertEqual(self.console.job['state'],'succeeded',self.console.job)
-        self.assertAlmostEqual(self.console.job['residual_mm'],8)
-        final=[d for _,k,d in self.sdk.calls if k=='RightArmController/SetEndPose'][-1]
-        self.assertAlmostEqual(final['position']['x'],.008)
+        self.assertGreater(self.console.job['residual_mm'],.01)
+        from pose_path import chain
+        self.assertAlmostEqual(chain(self.sdk.q['right'])[0][0],.008,places=5)
+
+    def test_scene_rejection_and_stale_frames_never_write(self):
+        headers=self.claim()
+        self.console.joints=lambda side,wait=0:np.zeros(6)
+        with patch('pose_path.validate_scene',side_effect=RuntimeError('collision')):
+            self.pose_request('left',headers)
+            self.console.job['thread'].join(timeout=3)
+        self.assertEqual(self.console.job['error'],'collision')
+        response=self.client.post('/api/pose',json={'side':'right','frame':'left_arm_neutral',
+                                   'execution':'single_arm_ik'},headers=headers)
+        self.assertEqual(response.status_code,409)
+        self.assertFalse(any(k.endswith(('/SetEndPose','/SetJointPositions')) for _,k,_ in self.sdk.calls))
+
+    @patch('pose_path.validate_scene')
+    def test_other_arm_drift_stops_pose(self,scene):
+        headers=self.claim()
+        def joints(side,wait=0):
+            if side=='left' and self.sdk.q['right'][1]>.001:
+                return np.ones(6)*.03
+            return np.array(self.sdk.q[side])
+        self.console.joints=joints
+        self.pose_request('right',headers)
+        self.console.job['thread'].join(timeout=3)
+        self.assertTrue(self.console.estopped)
+        self.assertFalse(any(k.endswith('/SetEndPose') or k=='LeftArmController/SetJointPositions' for _,k,_ in self.sdk.calls))
+
+    @patch('pose_path.validate_scene')
+    def test_cancel_pose_only_holds_selected_arm(self,scene):
+        headers=self.claim()
+        self.console.joints=lambda side,wait=0:np.array(self.sdk.q[side])
+        self.pose_request('right',headers)
+        deadline=time.monotonic()+2
+        while self.sdk.q['right'][1]<.001 and time.monotonic()<deadline:time.sleep(.01)
+        self.console.cancel()
+        self.console.job['thread'].join(timeout=2)
+        self.assertEqual(self.console.job['state'],'cancelled')
+        self.assertEqual({k for _,k,d in self.sdk.calls if k.endswith(('/SetEndPose','/SetJointPositions'))},
+                         {'RightArmController/SetJointPositions'})
+
     def test_web_lock_metadata_is_current_and_cleared_on_release(self):
         self.claim()
         path=Path(self.directory.name)/'.dreamlabs/arms.lock'

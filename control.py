@@ -12,7 +12,8 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
-from scipy.spatial.transform import Rotation, Slerp
+from scipy.spatial.transform import Rotation
+import pose_path
 from sdk import RobotSDK, ROOT
 from controllers import controller_snapshot, controller_ready
 from lift_trajectory import run_lift_trajectory, LiftTrajectoryError
@@ -24,11 +25,6 @@ def finite(value, lo, hi):
     if not math.isfinite(value) or not lo <= value <= hi:
         raise ValueError(f'数值必须在 {lo}～{hi} 之间')
     return value
-
-
-def angle(pose):
-    q = pose['orientation']
-    return Rotation.from_quat([q.get(k,0) for k in ('x','y','z','w')])
 
 
 class Console:
@@ -424,52 +420,17 @@ class Console:
             raise RuntimeError('末端位姿反馈过期或坐标系不一致')
         return value['pose']
 
-    def move_pose(self, side, xyz, rpy, speed=.025, angular_speed=math.radians(10)):
-        self.require_arm_ready(0,[side])
-        speed=finite(speed,.002,.05);angular_speed=finite(angular_speed,math.radians(1),math.radians(20))
-        for v in xyz: finite(v,-1.2,1.2)
-        for v in rpy: finite(v,-math.pi,math.pi)
-        if len(xyz)!=3 or len(rpy)!=3: raise ValueError('位置和姿态均需要3项')
-        service=side.title()+'ArmController'
-        initial=self.current_pose(side);p=initial['position']
-        p0=np.array([p[k] for k in ('x','y','z')]);p1=np.array(xyz)
-        r0=angle(initial);r1=Rotation.from_euler('xyz',rpy)
-        seconds=max(.5,np.linalg.norm(p1-p0)/speed,(r0.inv()*r1).magnitude()/angular_speed)
-        if seconds>180: raise ValueError('单次末端运动过大，请分段操作')
-        slerp=Slerp([0,1],Rotation.from_quat([r0.as_quat(),r1.as_quat()]))
+    def move_pose(self, side, xyz, rpy, speed=.025, angular_speed=math.radians(10), *, skydive=False):
+        if side not in ('left','right') or len(xyz)!=3 or len(rpy)!=3:
+            raise ValueError('需要指定单臂、三维位置和三个姿态角')
+        speed=finite(speed,.002,.30 if skydive else .05)
+        angular_speed=finite(angular_speed,math.radians(1),1.0 if skydive else math.radians(20))
+        goal=np.array([finite(x,-1.2,1.2) for x in xyz])
+        rotation=Rotation.from_euler('xyz',[finite(x,-math.pi,math.pi) for x in rpy])
+        self.require_mode(1)
         def work(job):
-            self.joints(side, wait=5)
-            start=time.monotonic();completed=False;sent=False
-            try:
-                while not job['stop'].is_set():
-                    a=min(1,(time.monotonic()-start)/seconds)
-                    self.joints(side)
-                    measured=self.current_pose(side)
-                    actual=np.array([measured['position'][k] for k in ('x','y','z')])
-                    pos=p0+(p1-p0)*a;quat=slerp([a]).as_quat()[0]
-                    if np.linalg.norm(pos-actual)>.05: raise RuntimeError('末端跟随误差超过50mm')
-                    if (angle(measured).inv()*slerp([a])[0]).magnitude()>.4: raise RuntimeError('末端角度跟随误差超过0.4rad')
-                    if job['stop'].is_set():return
-                    self.rpc(service+'/SetEndPose',{'position':dict(zip(('x','y','z'),pos)),
-                             'orientation':dict(zip(('x','y','z','w'),quat))},.4)
-                    sent=True
-                    job['progress']=a
-                    if a==1: break
-                    job['stop'].wait(.05)
-                if not job['stop'].is_set():
-                    until=time.monotonic()+.5
-                    while not job['stop'].is_set():
-                        value=self.current_pose(side)
-                        actual=np.array([value['position'][k] for k in ('x','y','z')])
-                        distance=float(np.linalg.norm(actual-p1));rotation=float((angle(value).inv()*r1).magnitude())
-                        job['residual_mm']=distance*1000;job['residual_angle_deg']=math.degrees(rotation)
-                        if distance>.05 or rotation>.4:raise RuntimeError('末端严重跟随误差超过50mm / 0.4rad，已停止')
-                        if time.monotonic()>=until:
-                            completed=True;job['phase']='command_sent';break
-                        job['stop'].wait(.05)
-            finally:
-                if sent and not completed and not self.estopped:
-                    self.rpc(service+'/SetEndPose',self.current_pose(side),.5)
+            pose_path.execute(self,job,side,goal,rotation,speed,angular_speed,
+                              1.12 if skydive else math.radians(17),200 if skydive else 50)
         return self.start_job('pose-'+side,work)
 
     def gripper(self, side, target, speed=None):
