@@ -1,0 +1,1234 @@
+[
+  {
+    "service": "xr.sdk.WaistController",
+    "method": "SetJointPositions",
+    "input": "xr.sdk.JointPositions",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.WaistController",
+    "method": "SetEndPose",
+    "input": "geometry_msgs.Pose",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.WaistController",
+    "method": "GetJointStates",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.WaistController",
+    "method": "GetEndPose",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.WaistController",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.WaistController",
+    "method": "GetEndPoseStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.HeadController",
+    "method": "SetPose",
+    "input": "xr.sdk.HeadPose",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.HeadController",
+    "method": "GetPose",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.HeadPose",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.HeadController",
+    "method": "Reset",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.HeadController",
+    "method": "GetMotorStatus",
+    "input": "google.protobuf.Empty",
+    "output": "status_code.JointMotorStatus",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.HeadController",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "SetControlMode",
+    "input": "xr.sdk.ChassisControlModeParam",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "GetControlMode",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ChassisControlModeParam",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "MoveToGlobalPosition",
+    "input": "xr.sdk.ChassisPosition",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "MoveToRelativePosition",
+    "input": "xr.sdk.ChassisPosition",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "SetVelocity",
+    "input": "xr.sdk.ChassisVelocity",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "SetVirtualZeroPoint",
+    "input": "xr.sdk.ChassisPosition",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "GetVirtualZeroPoint",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ChassisPosition",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "GetGlobalPosition",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ChassisPosition",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "GetRelativePosition",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ChassisPosition",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "GetOdometry",
+    "input": "google.protobuf.Empty",
+    "output": "nav_msgs.Odometry",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "SendRelativePoseToNavigation",
+    "input": "xr.sdk.ChassisPositionList",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "ResetNavigationChunkId",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "SendRelativePoseBasedRobotToNavigation",
+    "input": "xr.sdk.ChassisPositionList",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "SetTrajectoryCoordSystemMode",
+    "input": "xr.sdk.CoordinateSystemModeParam",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "GetOdometryStream",
+    "input": "google.protobuf.Empty",
+    "output": "nav_msgs.Odometry",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.ChassisController",
+    "method": "GetPoseStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "SetJointPositions",
+    "input": "xr.sdk.JointPositions",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "SetEndPose",
+    "input": "geometry_msgs.Pose",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "GetJointStates",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "GetEndPose",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "Reset",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "GetMotorStatus",
+    "input": "google.protobuf.Empty",
+    "output": "status_code.JointMotorStatus",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "GetWrenchExtWorld",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.WrenchStamped",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "GetWrenchExtLocal",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.WrenchStamped",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "GetEndPoseStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "GetWrenchExtWorldStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.WrenchStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftArmController",
+    "method": "GetWrenchExtLocalStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.WrenchStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "SetJointPositions",
+    "input": "xr.sdk.JointPositions",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "SetEndPose",
+    "input": "geometry_msgs.Pose",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "GetJointStates",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "GetEndPose",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "Reset",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "GetMotorStatus",
+    "input": "google.protobuf.Empty",
+    "output": "status_code.JointMotorStatus",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "GetWrenchExtWorld",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.WrenchStamped",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "GetWrenchExtLocal",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.WrenchStamped",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "GetEndPoseStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "GetWrenchExtWorldStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.WrenchStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightArmController",
+    "method": "GetWrenchExtLocalStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.WrenchStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LiftController",
+    "method": "SetLiftPosition",
+    "input": "xr.sdk.LiftPosition",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LiftController",
+    "method": "GetLiftPosition",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.LiftPosition",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LiftController",
+    "method": "GetMotorStatus",
+    "input": "google.protobuf.Empty",
+    "output": "status_code.JointMotorStatus",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LiftController",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Navigation",
+    "method": "StartMapping",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Navigation",
+    "method": "StopMapping",
+    "input": "xr.sdk.SaveMapParam",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Navigation",
+    "method": "SetNavigationMode",
+    "input": "xr.sdk.NavigationModeParam",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Navigation",
+    "method": "StartLocalization",
+    "input": "xr.sdk.StartLocalizationParam",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Navigation",
+    "method": "StopLocalization",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Navigation",
+    "method": "CancelNavigation",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Navigation",
+    "method": "GetMapList",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.GetMapListResponse",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Navigation",
+    "method": "ExportMap",
+    "input": "xr.sdk.DownloadRequest",
+    "output": "xr.sdk.DownloadResponse",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "GetControlMode",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ManipulatorControlModeParam",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "SetControlMode",
+    "input": "xr.sdk.ManipulatorControlModeParam",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "GetJointStates",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "GetEndPose",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "GetGripperPosition",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.GripperPosition",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "SetJointPositions",
+    "input": "xr.sdk.JointPositions",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "SetEndPose",
+    "input": "geometry_msgs.Pose",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "SetGripperPosition",
+    "input": "xr.sdk.GripperPosition",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "GetEndPoseStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "GetGripperStateStream",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.GripperPosition",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.MasterLeftArm",
+    "method": "GetGripperJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "GetControlMode",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ManipulatorControlModeParam",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "SetControlMode",
+    "input": "xr.sdk.ManipulatorControlModeParam",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "GetJointStates",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "GetEndPose",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "GetGripperPosition",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.GripperPosition",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "SetJointPositions",
+    "input": "xr.sdk.JointPositions",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "SetEndPose",
+    "input": "geometry_msgs.Pose",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "SetGripperPosition",
+    "input": "xr.sdk.GripperPosition",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "GetEndPoseStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "GetGripperStateStream",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.GripperPosition",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.MasterRightArm",
+    "method": "GetGripperJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RobotControl",
+    "method": "SetManipulatorControlMode",
+    "input": "xr.sdk.ManipulatorControlModeParam",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RobotControl",
+    "method": "GetManipulatorControlMode",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ManipulatorControlModeParam",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RobotControl",
+    "method": "Homing",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RobotControl",
+    "method": "EmergencyStop",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RobotControl",
+    "method": "RecoverEmergencyStop",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftHandController",
+    "method": "SetJointPositions",
+    "input": "xr.sdk.JointPositions",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftHandController",
+    "method": "GetJointStates",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftHandController",
+    "method": "Reset",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftHandController",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightHandController",
+    "method": "SetJointPositions",
+    "input": "xr.sdk.JointPositions",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightHandController",
+    "method": "GetJointStates",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightHandController",
+    "method": "Reset",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightHandController",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftGripperController",
+    "method": "SetPosition",
+    "input": "xr.sdk.GripperPosition",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftGripperController",
+    "method": "GetPosition",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.GripperPosition",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftGripperController",
+    "method": "GetMotorStatus",
+    "input": "google.protobuf.Empty",
+    "output": "status_code.JointMotorStatus",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftGripperController",
+    "method": "GetPositionStream",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.GripperPosition",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftGripperController",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightGripperController",
+    "method": "SetPosition",
+    "input": "xr.sdk.GripperPosition",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightGripperController",
+    "method": "GetPosition",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.GripperPosition",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightGripperController",
+    "method": "GetMotorStatus",
+    "input": "google.protobuf.Empty",
+    "output": "status_code.JointMotorStatus",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightGripperController",
+    "method": "GetPositionStream",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.GripperPosition",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightGripperController",
+    "method": "GetJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.TfBridge",
+    "method": "SubscribeTf",
+    "input": "google.protobuf.Empty",
+    "output": "tf2_msgs.TFMessage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.TfBridge",
+    "method": "SubscribeTfStatic",
+    "input": "google.protobuf.Empty",
+    "output": "tf2_msgs.TFMessage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.System",
+    "method": "SetWorkMode",
+    "input": "xr.sdk.RobotModeParam",
+    "output": "xr.sdk.ExecutionResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.System",
+    "method": "GetStaticInfo",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.RobotStaticInfo",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.System",
+    "method": "GetDynamicInfo",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.RobotDynamicInfo",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.System",
+    "method": "GetModelType",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.ModelTypeResult",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RobotStatus",
+    "method": "GetRobotStatus",
+    "input": "xr.sdk.GetRobotStatusRequest",
+    "output": "xr.sdk.GetRobotStatusReply",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.State",
+    "method": "HeartBeat",
+    "input": "xr.sdk.HeartBeatRequest",
+    "output": "xr.sdk.HeartBeatResponse",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.State",
+    "method": "GetAllJointStates",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.State",
+    "method": "GetAllJointStatesStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftHandTactile",
+    "method": "GetTactileSensorData",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.TactileSensorData",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftHandTactile",
+    "method": "GetTactileSensorDataStream",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.TactileSensorData",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightHandTactile",
+    "method": "GetTactileSensorData",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.TactileSensorData",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightHandTactile",
+    "method": "GetTactileSensorDataStream",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.TactileSensorData",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftGripperTactile",
+    "method": "GetTactileSensorData",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.TactileSensorData",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftGripperTactile",
+    "method": "GetTactileSensorDataStream",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.TactileSensorData",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightGripperTactile",
+    "method": "GetTactileSensorData",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.TactileSensorData",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightGripperTactile",
+    "method": "GetTactileSensorDataStream",
+    "input": "google.protobuf.Empty",
+    "output": "xr.sdk.TactileSensorData",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Tof",
+    "method": "GetChassisTof1",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Tof",
+    "method": "GetChassisTof2",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Tof",
+    "method": "GetChassisTof1Stream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Tof",
+    "method": "GetChassisTof2Stream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Ultrasonic",
+    "method": "GetChassisUltrasonic1",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Ultrasonic",
+    "method": "GetChassisUltrasonic2",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Ultrasonic",
+    "method": "GetChassisUltrasonic3",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Ultrasonic",
+    "method": "GetChassisUltrasonic4",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Ultrasonic",
+    "method": "GetChassisUltrasonic1Stream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Ultrasonic",
+    "method": "GetChassisUltrasonic2Stream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Ultrasonic",
+    "method": "GetChassisUltrasonic3Stream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Ultrasonic",
+    "method": "GetChassisUltrasonic4Stream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Range",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.DataCollection",
+    "method": "GetVRLeftArmPoseStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.DataCollection",
+    "method": "GetVRRightArmPoseStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.DataCollection",
+    "method": "GetVRLeftGripperJointStateStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.DataCollection",
+    "method": "GetVRRightGripperJointStateStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.JointState",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.DataCollection",
+    "method": "GetVRHeadPoseStream",
+    "input": "google.protobuf.Empty",
+    "output": "geometry_msgs.PoseStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RadarService",
+    "method": "GetLaserScan",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.LaserScan",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RadarService",
+    "method": "GetLaserScanStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.LaserScan",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Imu",
+    "method": "GetChassisImu",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Imu",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Imu",
+    "method": "GetImuSensorStatus",
+    "input": "google.protobuf.Empty",
+    "output": "status_code.SensorStatus",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Imu",
+    "method": "GetChassisImuStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.Imu",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.DepthPoints",
+    "method": "GetChassisDepthPoints",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.PointCloud2",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.DepthPoints",
+    "method": "GetChassisDepthPointsStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.PointCloud2",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Audio",
+    "method": "PlayAudio",
+    "input": "xr.sdk.PlayAudioRequest",
+    "output": "xr.sdk.PlayAudioResponse",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Audio",
+    "method": "StopAudio",
+    "input": "xr.sdk.StopAudioRequest",
+    "output": "xr.sdk.StopAudioResponse",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Audio",
+    "method": "GetAudioStream",
+    "input": "xr.sdk.GetAudioStreamRequest",
+    "output": "xr.sdk.AudioDataStamped",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.HeadCamera",
+    "method": "GetRGBImage",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.HeadCamera",
+    "method": "GetDepthImage",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.HeadCamera",
+    "method": "GetLeftEyeImage",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.HeadCamera",
+    "method": "GetRightEyeImage",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.HeadCamera",
+    "method": "GetRGBVideoStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.HeadCamera",
+    "method": "GetDepthVideoStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.HeadCamera",
+    "method": "GetLeftEyeVideoStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.HeadCamera",
+    "method": "GetRightEyeVideoStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftArmCamera",
+    "method": "GetRawImage",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmCamera",
+    "method": "GetElbowImage",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.LeftArmCamera",
+    "method": "GetVideoStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.LeftArmCamera",
+    "method": "GetElbowVideoStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightArmCamera",
+    "method": "GetRawImage",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmCamera",
+    "method": "GetElbowImage",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.RightArmCamera",
+    "method": "GetVideoStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.RightArmCamera",
+    "method": "GetElbowVideoStream",
+    "input": "google.protobuf.Empty",
+    "output": "sensor_msgs.CompressedImage",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.ros.RosBridge",
+    "method": "SubscribeTopic",
+    "input": "xr.sdk.ros.SubscribeParams",
+    "output": "xr.sdk.ros.Message",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Benchmark",
+    "method": "Ping",
+    "input": "xr.sdk.PingRequest",
+    "output": "xr.sdk.PongResponse",
+    "stream": false
+  },
+  {
+    "service": "xr.sdk.Benchmark",
+    "method": "SubscribeLimitedBag",
+    "input": "xr.sdk.ros.SubscribeParams",
+    "output": "xr.sdk.ros.Message",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Benchmark",
+    "method": "SubscribeUnlimitedBag",
+    "input": "xr.sdk.ros.SubscribeParams",
+    "output": "xr.sdk.ros.Message",
+    "stream": true
+  },
+  {
+    "service": "xr.sdk.Benchmark",
+    "method": "SubscribePong",
+    "input": "xr.sdk.PingRequest",
+    "output": "xr.sdk.PongResponse",
+    "stream": true
+  }
+]

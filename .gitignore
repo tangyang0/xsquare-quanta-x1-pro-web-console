@@ -1,0 +1,18 @@
+env/
+.venv/
+__pycache__/
+logs/
+data/
+wheels/
+.updates/
+
+# Local credentials, captures and verification artifacts
+.env
+.env.*
+*.key
+*.pem
+*.log
+*.py[cod]
+/*.png
+/evidence/
+/joint-verification-report.json
