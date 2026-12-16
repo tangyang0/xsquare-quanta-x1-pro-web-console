@@ -2,16 +2,19 @@
 
 ## 单屏版
 
-与普通版共用后端时，访问 `/static/skydive/index.html`，默认打开双臂关节面板。窄屏时三路画面固定在上方，宽屏时固定在左侧。切换关节、末端、夹爪或使能管理只改变显示内容，实际模式需单独切换。普通版与本页面共用独占控制会话，各自保存视频偏好和会话令牌。Ctrl+Space 留给 Skydive，单独按空格的急停规则保留。网页急停依赖网络，现场应保留物理急停。
+访问 `http://<机器人地址>:8089/`，默认打开双臂关节面板。窄屏时三路画面固定在上方，宽屏时固定在左侧。切换关节、末端、夹爪或使能管理只改变显示内容，实际模式需单独切换。普通版与本页面共用独占控制会话，各自保存视频偏好和会话令牌。Ctrl+Space 留给 Skydive，单独按空格的急停规则保留。网页急停依赖网络，现场应保留物理急停。
 
-单独部署该分支时仍使用根路径。与普通版并存时，在本分支根目录生成前端文件，再将生成的 skydive 目录放入机器人普通版的 static 目录内。无需启动第二个进程。
+### 部署 8089 单屏服务
+
+普通版继续在 8088 提供控制与视频。8089 的 `skydive.py` 提供独立页面，并转发 API 到本机 8088，保留 Host、Origin 和控制令牌。它不创建额外的 SDK 会话。两个端口的浏览器存储独立，切换时请先在原页面释放控制。
+
+将本分支的 `skydive.py`、`static/` 和 `quanta-skydive.service` 放在机器人 `~/tangyang/quanta-console-skydive/`。沿用普通版的 Python 环境，需安装 httpx。首次部署运行以下命令。
 
 ```bash
-out=$(mktemp -d)
-mkdir "$out/skydive"
-cp static/{app.js,style.css,skydive.css} "$out/skydive/"
-sed 's@/static/@/static/skydive/@g' static/index.html > "$out/skydive/index.html"
-echo "$out/skydive"
+cd ~/tangyang/quanta-console-skydive
+cp quanta-skydive.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now quanta-skydive
 ```
 
 ## 后端与运行环境

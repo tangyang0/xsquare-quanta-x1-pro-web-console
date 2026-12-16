@@ -1,0 +1,13 @@
+[Unit]
+Description=Quanta Skydive web UI on port 8089
+After=quanta-console.service
+Wants=quanta-console.service
+
+[Service]
+WorkingDirectory=%h/tangyang/quanta-console-skydive
+ExecStart=%h/tangyang/quanta-console/env/bin/python -m uvicorn skydive:app --host 0.0.0.0 --port 8089 --workers 1 --timeout-graceful-shutdown 5 --no-access-log
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
