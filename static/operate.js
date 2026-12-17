@@ -236,7 +236,10 @@ document.addEventListener('visibilitychange',()=>{
  if(!document.hidden)void poll()
 })
 setInterval(()=>{if(token&&state.mine&&!document.hidden)api('/api/control/heartbeat',{}).catch(()=>update({connected:false}))},3000)
-setInterval(poll,150)
+async function pollLoop(){
+ await poll()
+ setTimeout(pollLoop,tracking?50:150)
+}
 render()
 cameras()
-void poll()
+void pollLoop()

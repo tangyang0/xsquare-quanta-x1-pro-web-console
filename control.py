@@ -468,7 +468,7 @@ class Console:
             self.require_mode(1)
         def work(job):
             pose_path.execute(self,job,side,goal,rotation,speed,angular_speed,
-                              1.12 if skydive else math.radians(17),200 if skydive else 50,realtime=skydive)
+                              2.0 if skydive else math.radians(17),200 if skydive else 50,realtime=skydive)
         return self.start_job('pose-'+side,work)
 
     def gripper(self, side, target, speed=None, *, skydive=False):

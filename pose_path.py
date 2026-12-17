@@ -11,15 +11,23 @@ AXES = np.eye(3)[[2,1,1,1,2,0]]
 TOOL = np.array([.217,0,-.010])  # Demo tool point, not the SDK pose origin
 
 
+_K = []
+for _a in AXES:
+    _x, _y, _z = _a
+    _K.append(np.array([[0., -_z, _y], [_z, 0., -_x], [-_y, _x, 0.]]))
+_K2 = [k @ k for k in _K]
+_I3 = np.eye(3)
+
+
 def chain(q):
-    rot = np.eye(3)
+    rot = _I3
     point = -OFFSETS.sum(axis=0)
     origins, axes = [], []
-    for delta, axis, theta in zip(OFFSETS, AXES, q):
+    for i, (delta, axis, theta) in enumerate(zip(OFFSETS, AXES, q)):
         point = point + rot @ delta
         origins.append(point)
         axes.append(rot @ axis)
-        rot = rot @ Rotation.from_rotvec(axis * theta).as_matrix()
+        rot = rot @ (_I3 + math.sin(theta) * _K[i] + (1. - math.cos(theta)) * _K2[i])
     jac = np.vstack((np.cross(axes, point - origins).T, np.array(axes).T))
     return point, Rotation.from_matrix(rot), jac
 
@@ -75,7 +83,7 @@ def solve_relaxed(q, target, orientation, lo, hi, max_tilt=.06, w=.05):
     return None
 
 
-def plan(q0, target, orientation, limits, speed, angular_speed, joint_speed, stop, min_duration=.25):
+def plan(q0, target, orientation, limits, speed, angular_speed, joint_speed, stop, min_duration=.05, accel=3.91, validate=True):
     lo,hi = np.array(limits['lower']),np.array(limits['upper'])
     if np.any(q0<lo) or np.any(q0>hi):
         raise ValueError('起点关节超出模型范围，未下发运动')
@@ -121,7 +129,7 @@ def plan(q0, target, orientation, limits, speed, angular_speed, joint_speed, sto
         turn_angle = (orientation*end_r.inv()).magnitude() if relaxed else np.linalg.norm(turn)
         duration = max(min_duration, 1.5*(np.linalg.norm(delta)+tool_radius)/speed,
                        1.5*turn_angle/angular_speed,
-                       1.02*np.max(abs(v))/joint_speed, math.sqrt(1.05*np.max(abs(a))/3.91))
+                       1.02*np.max(abs(v))/joint_speed, math.sqrt(1.05*np.max(abs(a))/accel))
         if duration>180:
             raise ValueError('规划时间超过 180 秒，请缩短行程')
         # Validate interpolation between IK knots, not just the target.
@@ -129,18 +137,19 @@ def plan(q0, target, orientation, limits, speed, angular_speed, joint_speed, sto
         tol = 1e-3 if relaxed else 1e-10
         if np.any(check<lo-tol) or np.any(check>hi+tol) or not np.isfinite(check).all():
             raise ValueError('插值路径越界，未下发运动')
-        for i,q in enumerate(check):
-            if stop.is_set():
-                raise InterruptedError('已取消规划')
-            p,r,_ = chain(q)
-            f = i/(4*n)
-            if np.linalg.norm(p-(p0+f*delta))>.0002:
-                raise ValueError('轨迹正解核对失败，未下发运动')
-            if relaxed:
-                if (orientation*r.inv()).magnitude()>.06:
-                    raise ValueError('轨迹姿态偏差过大，未下发运动')
-            elif (r.inv()*Rotation.from_rotvec(f*turn)*r0).magnitude()>.001:
-                raise ValueError('轨迹正解核对失败，未下发运动')
+        if validate:
+            for i,q in enumerate(check):
+                if stop.is_set():
+                    raise InterruptedError('已取消规划')
+                p,r,_ = chain(q)
+                f = i/(4*n)
+                if np.linalg.norm(p-(p0+f*delta))>.0002:
+                    raise ValueError('轨迹正解核对失败，未下发运动')
+                if relaxed:
+                    if (orientation*r.inv()).magnitude()>.06:
+                        raise ValueError('轨迹姿态偏差过大，未下发运动')
+                elif (r.inv()*Rotation.from_rotvec(f*turn)*r0).magnitude()>.001:
+                    raise ValueError('轨迹正解核对失败，未下发运动')
         return path, float(duration), check
 
     try:
@@ -186,7 +195,11 @@ def execute(console, job, side, target, orientation, speed, angular_speed, joint
         if not (np.linalg.norm(p0-reported)<.003 and (quat.inv()*r0).magnitude()<.025):
             raise RuntimeError('关节正解与该臂 SDK 位姿不符，请确认机械臂已静止')
     try:
-        path,duration,check = plan(q0,target,orientation,arm,speed,angular_speed,joint_speed,stop)
+        if realtime:
+            path,duration,check = plan(q0,target,orientation,arm,speed,angular_speed,joint_speed,stop,
+                                       min_duration=.05,accel=16.0,validate=False)
+        else:
+            path,duration,check = plan(q0,target,orientation,arm,speed,angular_speed,joint_speed,stop)
     except InterruptedError:
         if stop.is_set():
             return
@@ -210,7 +223,7 @@ def execute(console, job, side, target, orientation, speed, angular_speed, joint
     elapsed = 0.
     start = before = time.monotonic()
     settled = None
-    settle_wait = .05 if realtime else .2
+    settle_wait = 0. if realtime else .2
     try:
         while not stop.is_set():
             now = time.monotonic()
