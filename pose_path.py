@@ -88,20 +88,10 @@ def plan(q0, target, orientation, limits, speed, angular_speed, joint_speed, sto
 
 
 def validate_scene(names, samples, other):
-    import json
-    import subprocess
-    from pathlib import Path
-    script = Path(__file__).with_name('ros_pose_check.py').read_text()
-    payload = json.dumps(dict(names=names, samples=samples.tolist(), other=other.tolist()), allow_nan=False)
-    try:
-        run = subprocess.run(['docker','exec','-i','ex001-sdk_server-1','/opt/xr/setup_env.sh',
-                              'python3','-c',script],input=payload,capture_output=True,text=True,timeout=15)
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError('MoveIt 路径检查超时，未下发运动') from exc
-    results = [json.loads(s) for s in run.stdout.splitlines() if s.startswith('{')]
-    if run.returncode or not results or results[-1].get('checked') != len(samples):
-        detail = results[-1] if results else run.stderr[-220:]
-        raise RuntimeError('MoveIt 未确认路径有效，未下发运动：'+str(detail))
+    from scene_client import query
+    result = query(dict(kind='scene', names=names, samples=samples.tolist(), other=other.tolist()))
+    if not len(samples) or result.get('checked') != len(samples):
+        raise RuntimeError('MoveIt 未确认完整路径，未下发运动')
 
 
 def execute(console, job, side, target, orientation, speed, angular_speed, joint_speed, hz):
