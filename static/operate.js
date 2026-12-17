@@ -156,21 +156,27 @@ async function poll(){
 }
 function cancelAction(){
  pending=null
- $('confirm').hidden=true
  render()
 }
 function selectAction(a){
  if(busy||pending||blocked(state,a))return
- pending=a
- $('prompt').textContent=a.text
- $('notice').textContent=a.home
-  ?'现场机器人按原厂轨迹和速度回零，请清空双臂活动范围。Esc 将触发急停。'
-  :'将驱动现场机器人，请确认双臂已静止、路径无障碍。'
- $('confirm').hidden=false
- $('cancel').focus()
- render()
+ run(async id=>{
+  message('正在核对控制状态…')
+  const start=performance.now()
+  const s=await api(statusPath)
+  if(id!==generation||document.hidden)return
+  if(s.job?.id!==state.job?.id)throw Error('任务已变化，请重新核对目标')
+  if(performance.now()-start>800)throw Error('状态读取延迟过高，未发送指令')
+  const reason=blocked(s,a)
+  if(reason)throw Error(reason)
+  const [path,data]=a.home?['/api/arms/home',{confirmed:true}]
+   :target(a,s)
+  const result=await api(path,data)
+  tracking=result.job_id
+  state={...s,job:{id:tracking,state:'running'}}
+  message(a.text+' · 等待执行反馈')
+ })
 }
-$('cancel').onclick=cancelAction
 $('home').onclick=()=>selectAction({home:true,text:'双臂回零'})
 async function run(fn){
  if(busy)return
@@ -180,27 +186,6 @@ async function run(fn){
  try{await fn(generation)}
  catch(e){message(e.message,true)}
  finally{busy=false;render();void poll()}
-}
-$('execute').onclick=()=>{
- const action=pending
- if(!action)return
- cancelAction()
- run(async id=>{
-  message('正在核对控制状态…')
-  const start=performance.now()
-  const s=await api(statusPath)
-  if(id!==generation||document.hidden)return
-  if(s.job?.id!==state.job?.id)throw Error('任务已变化，请重新核对目标')
-  if(performance.now()-start>800)throw Error('状态读取延迟过高，未发送指令')
-  const reason=blocked(s,action)
-  if(reason)throw Error(reason)
-  const [path,data]=action.home?['/api/arms/home',{confirmed:true}]
-   :target(action,s)
-  const result=await api(path,data)
-  tracking=result.job_id
-  state={...s,job:{id:tracking,state:'running'}}
-  message(action.text+' · 等待执行反馈')
- })
 }
 $('claim').onclick=()=>run(async()=>{
  if(state.mine){
@@ -212,7 +197,7 @@ $('claim').onclick=()=>run(async()=>{
   const result=await api('/api/control/acquire',{})
   token=result.token
   sessionStorage.setItem('skydive-token',token)
-  message(result.recovery_only?'请在 8088 恢复使能':'已接管 · 点击动作后核对并确认')
+  message(result.recovery_only?'请在 8088 恢复使能':'已接管 · 点击动作即执行')
  }
  state={}
 })
