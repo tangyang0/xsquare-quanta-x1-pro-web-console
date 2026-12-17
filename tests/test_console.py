@@ -84,6 +84,44 @@ class ConsoleTests(unittest.TestCase):
         result=self.client.post('/api/control/acquire',json={})
         self.assertEqual(result.status_code,200,result.text)
         return {'x-control-token':result.json()['token']}
+    def test_claim_prewarms_feedback_without_waiting(self):
+        self.console.prewarm_feedback=True
+        with patch('native_feedback.Feedback') as create:
+            worker=create.return_value
+            worker.error=None
+            self.claim()
+            create.assert_called_once()
+            worker.read.assert_not_called()
+            self.assertIs(self.console.native_feedback(),worker)
+            create.assert_called_once()
+            self.console.release()
+            worker.close.assert_called_once()
+            self.assertIsNone(self.console.feedback)
+
+    def test_recovery_only_claim_skips_prewarm(self):
+        self.console.prewarm_feedback=True
+        self.sdk.emergency=True
+        with patch('native_feedback.Feedback') as create:
+            self.claim()
+            create.assert_not_called()
+
+    def test_feedback_start_failure_retries_on_demand(self):
+        self.console.prewarm_feedback=True
+        with patch('native_feedback.Feedback',side_effect=OSError('unavailable')):
+            self.claim()
+        with patch('native_feedback.Feedback') as create:
+            self.assertIs(self.console.native_feedback(),create.return_value)
+
+    def test_failed_feedback_worker_is_replaced(self):
+        self.console.prewarm_feedback=True
+        with patch('native_feedback.Feedback') as create:
+            self.claim()
+            failed=create.return_value
+            failed.error=RuntimeError('worker exited')
+        with patch('native_feedback.Feedback') as retry:
+            self.assertIs(self.console.native_feedback(),retry.return_value)
+            failed.close.assert_called_once()
+
     def test_startup_is_readonly(self):
         time.sleep(.05)
         self.assertFalse(any(not self.sdk.readonly(key) for _,key,_ in self.sdk.calls))

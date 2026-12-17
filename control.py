@@ -61,6 +61,7 @@ def joint_fraction(t, total, ramp):
 
 class Console:
     def __init__(self, sdk=None):
+        self.prewarm_feedback = sdk is None
         self.sdk = sdk or RobotSDK()
         self.hardware = json.loads((ROOT/'hardware.json').read_text())
         self.stop = threading.Event()
@@ -143,6 +144,13 @@ class Console:
                     self.log('control_recovery_session',reason='急停期间仅建立恢复会话，不切换工作/运动模式')
                 else:
                     self.prepare_motion_control()
+                    # Subscribe now, without waiting for data. Each command
+                    # still requires a fresh sample from Feedback.read().
+                    if self.prewarm_feedback:
+                        try:
+                            self.native_feedback()
+                        except OSError as exc:
+                            self.log('feedback_start_failed', error=str(exc))
                     self.last_lease=time.monotonic()
             except BaseException as exc:
                 self.owner = None
@@ -200,6 +208,9 @@ class Console:
 
     def native_feedback(self):
         with self.lock:
+            if self.feedback is not None and self.feedback.error is not None:
+                failed, self.feedback = self.feedback, None
+                failed.close()
             if self.feedback is None:
                 from native_feedback import Feedback
                 self.feedback = Feedback()
