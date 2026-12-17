@@ -464,17 +464,19 @@ class Console:
         angular_speed=finite(angular_speed,math.radians(1),1.0 if skydive else math.radians(20))
         goal=np.array([finite(x,-1.2,1.2) for x in xyz])
         rotation=Rotation.from_euler('xyz',[finite(x,-math.pi,math.pi) for x in rpy])
-        self.require_mode(1)
+        if not skydive:
+            self.require_mode(1)
         def work(job):
             pose_path.execute(self,job,side,goal,rotation,speed,angular_speed,
-                              1.12 if skydive else math.radians(17),200 if skydive else 50)
+                              1.12 if skydive else math.radians(17),200 if skydive else 50,realtime=skydive)
         return self.start_job('pose-'+side,work)
 
     def gripper(self, side, target, speed=None, *, skydive=False):
         info=self.hardware['arms'][side];target=finite(target,info['gripper_closed_rad'],info['gripper_open_rad'])
         travel = info['gripper_open_rad'] - info['gripper_closed_rad']
         speed = finite(min(.5, .30 * travel) if speed is None else speed, .01, SKYDIVE_GRIP_RATE if skydive else .5)
-        self.require_motion_controller((side+'_gripper_controller',),'左夹爪' if side=='left' else '右夹爪')
+        if not skydive:
+            self.require_motion_controller((side+'_gripper_controller',),'左夹爪' if side=='left' else '右夹爪')
         service=side.title()+'GripperController'
         def work(job):
             initial=self.rpc(service+'/GetPosition')['position']

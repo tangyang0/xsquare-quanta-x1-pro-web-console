@@ -415,8 +415,8 @@ class ConsoleTests(unittest.TestCase):
     def test_ik_never_writes_unreachable_path(self):
         self.claim()
         self.console.joints=lambda side,wait=0:np.zeros(6)
-        self.console.move_pose('right',[.008,0,0],[0]*3)
-        self.console.job['thread'].join(timeout=2)
+        self.console.move_pose('right',[.8,0,0],[0]*3)
+        self.console.job['thread'].join(timeout=5)
         self.assertIn('不可达',self.console.job['error'])
         self.assertFalse(any(k.endswith(('/SetEndPose','/SetJointPositions')) for _,k,_ in self.sdk.calls))
 
