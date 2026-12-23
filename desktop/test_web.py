@@ -1,15 +1,10 @@
 """Offline checks; never opens SSH or connects to the SDK."""
 
-import os
 import sys
 import threading
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-os.environ.setdefault(
-    "QUANTA_CONTROL", str(Path(__file__).resolve().parents[2] / "quanta-codex-control")
-)
 import web
 from bridge import plan_for, run_action, sequence
 
@@ -18,6 +13,8 @@ Q = [0.0, 0.02, -0.02, 0.0, 0.0, 0.0] * 2
 
 class Desktop(unittest.TestCase):
     def setUp(self):
+        web.cfg.setdefault("device_sn", "offline")
+        web.cfg.setdefault("desktop_workcell", True)
         web.release()
         web.active = None
         web.latest.clear()

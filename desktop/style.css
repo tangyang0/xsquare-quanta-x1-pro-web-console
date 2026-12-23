@@ -801,3 +801,34 @@ dialog::backdrop {
   max-width: min(550px, 90vw);
   overflow-wrap: anywhere;
 }
+.angleTrack {
+  min-width: 0;
+}
+.angleTrack .track {
+  display: block;
+  height: 18px;
+}
+.ends {
+  display: flex;
+  justify-content: space-between;
+  font:
+    11px/12px ui-monospace,
+    monospace;
+  color: #506965;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 680px) and (min-width: 900px) {
+  .angleTrack .track {
+    height: 15px;
+  }
+  .ends {
+    font-size: 10px;
+    line-height: 11px;
+  }
+}
+@media (max-width: 390px) {
+  .joint {
+    grid-template-columns: 21px minmax(0, 1fr) 65px 30px 30px;
+    gap: 4px;
+  }
+}

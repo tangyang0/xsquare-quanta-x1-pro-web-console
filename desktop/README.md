@@ -6,10 +6,12 @@
 
 ## 部署
 
-在已配置桌面控制程序的机器人上，将本仓库的 desktop 目录及 run-desktop.sh 放在 `~/xsquare-quanta-x1-pro-web-console/`。保留 `~/quanta-codex-control/`、虚拟环境、设备配置与 ROS 容器。由已启用 linger 的设备用户执行：
+桌面版运行代码、协议描述和配置模板均随本仓库提供，位于 desktop/runtime。机器人需具备原厂 SDK 服务、ROS、MoveIt 容器和已启用 linger 的用户。使用独立 Python 3.12 环境。将本机对应的 desktop.local.json、workcell.local.json 和官方装配 desktop.local.urdf 放入 desktop/runtime/config。这些文件包含实例和现场信息，不随代码分发。新机器需按实机核对配置，不能照搬其他机器人标定。
 
 ```bash
 cd ~/xsquare-quanta-x1-pro-web-console
+python3 -m venv desktop/runtime/.venv
+desktop/runtime/.venv/bin/python -m pip install -r desktop/runtime/requirements.txt
 mkdir -p ~/.config/systemd/user
 cp desktop/xsquare-*.service ~/.config/systemd/user/
 systemctl --user daemon-reload
@@ -19,7 +21,7 @@ systemctl --user status xsquare-desktop.service xsquare-workcell.service
 
 用 `ip -4 addr show dev wlo1` 查询地址。网卡名称不同可在网页服务的 systemd override 中设置 DESKTOP_INTERFACE。网页服务等待网络并在 DHCP 地址变化后重启。只读碰撞模型由独立服务监看，容器重启后自动补启。两项服务开机均不接管、不执行动作。相机按需订阅，最后一个页面关闭约 12 秒后释放。
 
-`桌面双臂.command` 仅为 Mac 浏览器快捷方式，从本地 SSH 配置读取 IP，不启动服务。浏览器直接使用 IP 无需 SSH。离线测试可运行 `../quanta-codex-control/.venv/bin/python desktop/test_web.py`。
+`桌面双臂.command` 仅为 Mac 浏览器快捷方式，从本地 SSH 配置读取 IP，不启动服务。浏览器直接使用 IP 无需 SSH。离线测试可运行 `desktop/runtime/.venv/bin/python desktop/test_web.py`。
 
 ## 单屏布局
 
@@ -38,3 +40,9 @@ systemctl --user status xsquare-desktop.service xsquare-workcell.service
 没有自动回零、急停恢复、底盘、升降或任意 SDK 调用入口。
 
 动作前确认人员、设备、线缆及容器与运动范围无冲突，安排人员看护物理急停。工位模型不识别临时障碍。Esc 或停止动作会取消本网页任务并退出网页控制，无法停止其他客户端。切换到后台请求释放，网页续约失联 5 秒超时，执行端另设心跳。网络和进程调度均可能延迟。急停按钮调用原厂 EmergencyStop，网络急停不能替代物理急停。不要在带载状态依赖网页维持夹持。服务内存仅保留最近 40 条操作记录。
+
+## 关节限位与主相机支架
+
+滑块两端显示当前设备配置中的规划范围，按 0.1° 步长向内取整。设备诊断中对比运行 URDF 限位。J1 标称角度约 ±160°，该范围不能保证每种姿态下都可达。左右臂向内转动时方向相反。
+
+主相机支架来自 [FX001 原厂装配](https://github.com/X-Square-Robot/sdk_robot/tree/fb48e143f78251ffc7fff12bd727f7e31b21ef38/urdf/desktop/slave)。按 slave_base_link.STL、camera_base_Link.STL、camera_link.STL 及固定变换提取外包框，在装配系内建模底脚、立柱、相机与安装座。立柱标称中心 X 约 30 mm，Y 为 0，截面约 30 × 30 mm。保留 15 mm 的活动连杆检查余量。若支架或线缆布置不同，需要在设备现场配置中补充障碍。网页控制台使用独立碰撞服务，其他控制程序不会自动获得该模型更新。

@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = Path(os.environ["QUANTA_CONTROL"]).resolve()
+ROOT = HERE / "runtime"
 sys.path.insert(0, str(ROOT))
 from box import fk
 from settings import profile
@@ -426,6 +426,17 @@ def dispatch(body, token):
                 )
             ]
             return dict(
+                modelLimits=[
+                    [r["limits"][name] for name in cfg["arms"][side]["joint_names"]]
+                    for side in ("left", "right")
+                ]
+                if r.get("limits")
+                and all(
+                    name in r["limits"]
+                    for side in ("left", "right")
+                    for name in cfg["arms"][side]["joint_names"]
+                )
+                else None,
                 sampled=time.strftime("%Y-%m-%d %H:%M:%S"),
                 issues=issues,
                 ignored=ignored,

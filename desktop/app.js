@@ -29,15 +29,21 @@ const cameras = names.map((name, i) => {
   $("views").append(view);
   return view;
 });
+const sliderBounds = (lo, hi) => [
+  Math.ceil((lo * 1800) / Math.PI) / 10,
+  Math.floor((hi * 1800) / Math.PI) / 10,
+];
 const rows = Array.from({ length: 6 }, (_, i) => {
   const row = document.createElement("div");
   row.className = "joint";
   row.innerHTML =
     "<span>J" +
     (i + 1) +
-    '</span><input class="track" type="range" step="0.1" data-move disabled><output>—</output><button data-move>−</button><button data-move>+</button>';
+    '</span><div class="angleTrack"><input class="track" type="range" step="0.1" data-move disabled><div class="ends"><span></span><span></span></div></div><output>—</output><button data-move>−</button><button data-move>+</button>';
   const slider = row.querySelector("input");
   slider.setAttribute("aria-label", "J" + (i + 1) + " 目标角度");
+  if (i === 0)
+    slider.title = "向内转动可能靠近主相机立柱，滑块范围仅表示单轴限位";
   slider.oninput = () => {
     row.classList.add("preview");
     row.querySelector("output").textContent =
@@ -307,6 +313,35 @@ function showReport(r) {
       "工具偏移 XYZ",
       r.tool_xyz.map((x) => (x * 1000).toFixed(2)).join(" / ") + " mm",
     );
+  if (r.modelLimits && state.limits) {
+    add("h3", "关节范围 · 网页可设 / 原厂模型");
+    const values = r.modelLimits.map((arm, k) =>
+      arm.map(([low, high], i) => {
+        const [lo, hi] = state.limits[k];
+        return (
+          sliderBounds(lo[i], hi[i])
+            .map((x) => x + "°")
+            .join(" 至 ") +
+          "　/　" +
+          [low, high]
+            .map((x) => Number(((x * 180) / Math.PI).toFixed(2)) + "°")
+            .join(" 至 ")
+        );
+      }),
+    );
+    values[0].forEach((v, i) => {
+      if (v === values[1][i]) row("双臂 J" + (i + 1), v);
+      else {
+        row("左臂 J" + (i + 1), v);
+        row("右臂 J" + (i + 1), values[1][i]);
+      }
+    });
+    add(
+      "p",
+      "角度相对关节零位。J1 向内旋转可能碰到主相机立柱，实际路径还需通过碰撞检查。",
+      "sub",
+    );
+  }
   add("h3", "相机反馈");
   for (const k of ["front", "left", "right", "depth"])
     row(labels[k], r.frames.includes(k) ? "已收到新帧" : "未收到新帧");
@@ -439,8 +474,10 @@ function render() {
     r.querySelector("output").textContent = q ? angle.toFixed(2) + "°" : "—";
     if (state.limits) {
       const [lo, hi] = state.limits[side];
-      slider.min = Math.ceil((lo[i] * 1800) / Math.PI) / 10;
-      slider.max = Math.floor((hi[i] * 1800) / Math.PI) / 10;
+      [slider.min, slider.max] = sliderBounds(lo[i], hi[i]);
+      const ends = r.querySelector(".ends");
+      ends.firstElementChild.textContent = slider.min + "°";
+      ends.lastElementChild.textContent = slider.max + "°";
       slider.value = angle;
     }
   });

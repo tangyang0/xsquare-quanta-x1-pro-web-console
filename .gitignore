@@ -16,3 +16,8 @@ wheels/
 /*.png
 /evidence/
 /joint-verification-report.json
+
+# Robot-specific desktop calibration
+desktop/runtime/config/*.local.*
+desktop/runtime/logs/
+desktop/runtime/runs/
