@@ -142,6 +142,39 @@ class Desktop(unittest.TestCase):
         self.assertEqual(result["frames"], ["front"])
         self.assertIsNone(web.lease)
 
+    def test_measured(self):
+        job = dict(kind="angle", side="left", joint=4, value=0, start=Q)
+        self.assertEqual(web.measured_result(job, Q)[0], "success")
+        drift = Q.copy()
+        drift[3] = 0.02
+        self.assertEqual(web.measured_result(job, drift)[0], "unknown")
+        self.assertEqual(web.measured_result(job, None)[0], "unknown")
+
+    def test_estop_rpc_mock(self):
+        with patch("web.subprocess.run") as call:
+            web.dispatch(dict(op="estop"), None)
+            self.assertIn("estop", call.call_args.args[0][-1])
+            self.assertTrue(call.call_args.kwargs["check"])
+
+    def test_standby_idle(self):
+        from unittest.mock import Mock
+
+        dummy = Mock()
+        dummy.poll.return_value = None
+        with (
+            patch("web.launch", return_value=dummy),
+            patch("web.select.select", return_value=([], [], [])),
+            patch("web.threading.Thread"),
+        ):
+            web.dispatch(dict(op="claim"), None)
+            web.manage_standby()
+            dummy.stdin.write.assert_not_called()
+            web.retained = True
+            web.last_prep = web.clock() - 26
+            web.manage_standby()
+            self.assertFalse(web.retained)
+            web.release()
+
     def test_result(self):
         for rc, out, stop, want in [
             (0, "WEB_ACTION_COMPLETE", False, "success"),

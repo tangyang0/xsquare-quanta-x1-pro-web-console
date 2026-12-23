@@ -71,12 +71,43 @@ def sequence(job):
     return [job]
 
 
-def run_action(c, job):
+def next_job(timeout):
+    # Heartbeats are dots, jobs are newline-delimited JSON. Avoid buffered
+    # reads swallowing the heartbeat needed to detect SSH disconnection.
+    deadline = time.monotonic() + timeout
+    packet = bytearray()
+    while time.monotonic() < deadline:
+        if not select.select([0], [], [], min(timeout, 2) if timeout < 60 else timeout)[
+            0
+        ]:
+            break
+        chunk = os.read(0, 4096)
+        if not chunk:
+            break
+        packet.extend(chunk if packet else chunk.lstrip(b"."))
+        if len(packet) > 4096:
+            raise ValueError("Request too large")
+        if b"\n" in packet:
+            raw, _, tail = packet.partition(b"\n")
+            if tail.strip(b"."):
+                raise ValueError("Unexpected queued request")
+            return json.loads(raw)
+    return None
+
+
+def run_action(c, job=None):
     from client import parse_ready, encode
 
     # A pipe on the robot propagates lost browser/SSH keepalives to server.py.
+    warm = job is None
     p = subprocess.Popen(
-        [sys.executable, "-u", "server.py", "--live", "desktop"],
+        [
+            sys.executable,
+            "-u",
+            "server.py",
+            "--standby" if warm else "--live",
+            "desktop",
+        ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -85,9 +116,30 @@ def run_action(c, job):
     deadline = time.monotonic() + 70
     alive = time.monotonic()
     sent = done = finished = False
-    jobs = sequence(job)
+    jobs = [] if warm else sequence(job)
     last = "未收到完成反馈"
     try:
+        if warm:
+            while select.select([p.stdout], [], [], 15)[0]:
+                raw = p.stdout.readline()
+                if not raw:
+                    raise RuntimeError("只读初始化失败，请核对机器人端程序")
+                if raw.strip() == b"STANDBY":
+                    break
+            else:
+                raise RuntimeError("只读初始化超时")
+            print("PRIMED", flush=True)
+            job = next_job(260)
+            if not job:
+                return
+            jobs = sequence(job)
+            for stage in jobs:
+                plan_for(c, job["start"], stage)
+            if not select.select([0], [], [], 2)[0] or not os.read(0, 4096):
+                raise RuntimeError("已取消")
+            p.stdin.write(b"activate\n")
+            alive = time.monotonic()
+            deadline = alive + 100
         while time.monotonic() < deadline:
             events = select.select([0, p.stdout], [], [], 0.2)[0]
             if 0 in events:
@@ -106,7 +158,10 @@ def run_action(c, job):
             if not line:
                 continue
             if "Invalid robot state at sample" in line:
-                raise RuntimeError("MoveIt 姿态或路径检查未通过")
+                raise RuntimeError(
+                    "运动检查未通过 · "
+                    + line.split("Invalid robot state at sample")[-1][:80]
+                )
             if "incomplete " in line:
                 raise RuntimeError("夹爪动作未完成")
             fields = line.split()
@@ -123,14 +178,35 @@ def run_action(c, job):
                 if sent and job["kind"] == "zero":
                     if max(abs(v) for v in q[: 6 if jobs else 12]) > 0.032:
                         raise RuntimeError("未确认关节回零")
+                if not jobs and warm:
+                    print("WEB_ACTION_COMPLETE", flush=True)
+                    job = next_job(35)
+                    if not job:
+                        p.stdin.write(b"exit\n")
+                        return
+                    jobs = sequence(job)
+                    for stage in jobs:
+                        plan_for(c, job["start"], stage)
+                    if not select.select([0], [], [], 2)[0] or not os.read(0, 4096):
+                        raise RuntimeError("控制连接中断")
+                    alive = time.monotonic()
+                    deadline = alive + 100
+                    sent = done = False
+                    p.stdin.write(b"refresh\n")
+                    continue
                 if not jobs:
                     finished = True
                     p.stdin.write(b"exit\n")
                     continue
+                if warm:
+                    print("CHECK", flush=True)
                 plan = plan_for(c, q, jobs.pop(0))
                 p.stdin.write((encode(plan, line) + "\n").encode())
                 sent = True
                 done = False
+            elif len(fields) > 1 and fields[1] == "begin":
+                if warm:
+                    print("MOVING", flush=True)
             elif (
                 len(fields) > 2
                 and fields[1] == "end"
@@ -217,6 +293,8 @@ def main():
                 *[c["camera_topics"][k] for k in ("front", "left", "right")],
             ],
         )
+    elif op == "standby":
+        run_action(c)
     elif op == "action":
         job = json.loads(sys.argv[3])
 

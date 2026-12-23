@@ -116,12 +116,12 @@ function move(kind, text, value, joint) {
   };
   confirmJob(
     (kind === "zero" ? "双臂" : side ? "右臂" : "左臂") + " · " + text,
-    "请确认运动范围内无人、无障碍，现场有人看护物理急停。动作完成后将释放 SDK 控制权。",
+    "请确认运动范围内无人、无障碍，现场有人看护物理急停。空闲 25 秒或退出网页控制后释放 SDK 控制权。",
     async () => {
       pending = true;
       render();
       try {
-        toast("执行中…", "running");
+        toast("准备连接…", "running");
         const result = await api("move", job);
         toast(result.message || "执行结果未确认", result.status || "unknown");
       } catch (e) {
@@ -402,7 +402,15 @@ function render() {
   $("claim").disabled =
     !mine && !!(state.claimed || state.reason || !connected);
   $("mode").textContent =
-    state.busy || pending ? "执行中" : mine ? "已解锁" : "只读";
+    state.busy || pending
+      ? state.phase || "准备中"
+      : mine
+        ? state.retained
+          ? "已接管"
+          : state.primed
+            ? "已就绪"
+            : "准备中"
+        : "只读";
   $("count").textContent = (state.cams || []).filter(Boolean).length + " / 3";
   $("snap").disabled = !state.cams?.[focusCam];
   $("expand").disabled = !!state.busy || mine || !state.cams?.[focusCam];
@@ -455,8 +463,10 @@ function render() {
         (b.disabled =
           !mine || !!state.reason || state.busy || pending || !connected),
     );
+  if (pending && state.phase && $("toast").className === "running")
+    $("toast").textContent = state.phase + "…";
   $("hint").textContent = state.busy
-    ? "动作执行中 · Esc 请求停止"
+    ? (state.phase || "执行中") + " · Esc 请求停止"
     : state.reason || "0 闭合 · 1 全开 · 点击设定后确认";
   const log = state.history?.join("\n") || "暂无操作";
   if ($("history").textContent !== log) $("history").textContent = log;

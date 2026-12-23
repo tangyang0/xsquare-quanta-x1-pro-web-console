@@ -2,8 +2,10 @@
 
 import collections
 import json
+import math
 import os
 import secrets
+import select
 import shlex
 import struct
 import subprocess
@@ -43,6 +45,53 @@ lease = None
 until = 0
 active = None
 viewed = 0
+warm = None
+primed = False
+phase = ""
+last_prep = -100
+retained = False
+
+
+def launch():
+    return subprocess.Popen(
+        command("standby"),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        bufsize=0,
+    )
+
+
+def discard(proc):
+    proc.stdin.close()
+    try:
+        proc.wait(timeout=8)
+    except subprocess.TimeoutExpired:
+        proc.terminate()
+        proc.wait()
+    finally:
+        proc.stdout.close()
+
+
+def manage_standby():
+    global warm, primed, last_prep, retained
+    if active:
+        return
+    if warm and (
+        not lease
+        or warm.poll() is not None
+        or clock() - last_prep > (25 if retained else 220)
+    ):
+        threading.Thread(target=discard, args=(warm,), daemon=True).start()
+        warm = None
+        primed = retained = False
+    if retained and warm:
+        warm.stdin.write(b".")
+    if lease and not warm and clock() - last_prep > 2:
+        last_prep = clock()
+        warm = launch()
+    if warm and not primed and select.select([warm.stdout], [], [], 0)[0]:
+        primed = warm.stdout.readline().strip() == b"PRIMED"
 
 
 def note(msg):
@@ -113,8 +162,8 @@ def allowed():
     if (
         s["estop"] is not False
         or s["faults"]
-        or s["busy"]
-        or s["mode"] != "idle"
+        or (not retained and (s["busy"] or s["mode"] != "idle"))
+        or (retained and s["mode"] != "sdk")
         or s["arms"] != ["idle", "idle"]
     ):
         return "设备非空闲或有告警"
@@ -124,7 +173,11 @@ def allowed():
 
 
 def release(reason="手动退出"):
-    global lease, until
+    global lease, until, warm, primed, retained
+    if warm:
+        threading.Thread(target=discard, args=(warm,), daemon=True).start()
+        warm = None
+        primed = retained = False
     if active:
         active.set()
     if lease:
@@ -153,6 +206,10 @@ def watchdog():
         with lock:
             if lease and (reason := disconnect_reason()):
                 release(reason)
+            try:
+                manage_standby()
+            except OSError as exc:
+                print("standby", exc)
         time.sleep(0.15)
 
 
@@ -165,6 +222,8 @@ def outcome(rc, output, cancelled):
     if rc in (0, 255) or rc < 0 or not lines:
         return "unknown", "执行结果未确认，未收到设备完成反馈"
     detail = lines[-1].removeprefix("RuntimeError: ")[:140]
+    if "tracking timed out" in detail:
+        return "failed", "执行失败 · 轨迹跟踪超时或动作被中断，请检查关节反馈"
     if "CalledProcessError" in detail:
         detail = "机器人端检查未通过，请运行设备诊断"
     if "超时" in detail or "未收到完成反馈" in detail:
@@ -172,33 +231,93 @@ def outcome(rc, output, cancelled):
     return "failed", "执行失败 · " + detail
 
 
-def action(job, cancel):
-    global active
-    p = None
-    try:
-        if cancel.is_set():
-            return "unknown", "控制已取消"
-        p = subprocess.Popen(
-            command("action", json.dumps(job, allow_nan=False)),
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            bufsize=0,
+def measured_result(job, q):
+    if not q:
+        return "unknown", "执行结束，未收到新位置反馈"
+    side = int(job["side"] == "right")
+    if job["kind"] == "opening":
+        actual = max(0.0, min(1.0, q[12 + side] / 1.526))
+        return "success", f"执行成功 · 目标 {job['value']:.3f}，反馈 {actual:.3f}"
+    if job["kind"] == "zero":
+        return (
+            "success",
+            f"回零流程完成 · 最大剩余角度 {math.degrees(max(map(abs, q[:12]))):.2f}°",
         )
-        while p.poll() is None and not cancel.wait(0.25):
-            try:
-                p.stdin.write(b".")
-                p.stdin.flush()
-            except BrokenPipeError:
+    idx = 6 * side + job["joint"] - 1
+    start = math.degrees(job["start"][idx])
+    target = job["value"] + (start if job["kind"] == "step" else 0)
+    actual = math.degrees(q[idx])
+    text = f"J{job['joint']} 目标 {target:.2f}°，反馈 {actual:.2f}°"
+    if abs(actual - target) > 0.2 or (
+        abs(target - start) > 0.05 and abs(actual - start) < 0.02
+    ):
+        return "unknown", "未确认到位 · " + text
+    return "success", "执行成功 · " + text
+
+
+def action(job, cancel):
+    global active, warm, primed, phase, retained, last_prep
+    p = None
+    started = clock()
+    try:
+        with lock:
+            p = warm or launch()
+            ready = primed
+            reuse = retained
+            retained = False
+            warm = None
+            primed = False
+        output = []
+        sent = False
+        beat = 0
+        while True:
+            if cancel.is_set() and not p.stdin.closed:
+                p.stdin.close()
+            if ready and not sent and not cancel.is_set():
+                phase = "更新反馈" if reuse else "申请控制权"
+                p.stdin.write((json.dumps(job, allow_nan=False) + "\n").encode())
+                sent = True
+                beat = clock()
+            if sent and not p.stdin.closed and clock() - beat >= 0.2:
+                try:
+                    p.stdin.write(b".")
+                except BrokenPipeError:
+                    p.stdin.close()
+                beat = clock()
+            if not select.select([p.stdout], [], [], 0.05)[0]:
+                continue
+            raw = p.stdout.readline()
+            if not raw:
                 break
-        p.stdin.close()
-        output = p.stdout.read().decode(errors="replace").strip()
-        rc = p.wait()
-        status, message = outcome(rc, output, cancel.is_set())
-        q = recent(3)
-        if job["kind"] == "opening" and q and status == "success":
-            actual = max(0.0, min(1.0, q[12 + int(job["side"] == "right")] / 1.526))
-            message += f" · 目标 {job['value']:.3f}，反馈 {actual:.3f}"
+            line = raw.decode(errors="replace").strip()
+            if line == "WEB_ACTION_COMPLETE":
+                with lock:
+                    if lease and not cancel.is_set():
+                        warm, p = p, None
+                        primed = retained = True
+                        last_prep = clock()
+                        output.append(line)
+                        break
+                continue
+            if line == "PRIMED":
+                ready = True
+            elif line == "CHECK":
+                phase = "检查路径"
+            elif line == "MOVING":
+                phase = "运动中"
+                note(f"开始执行 · 提交后 {clock() - started:.2f} 秒")
+            else:
+                output.append(line)
+        rc = p.wait() if p else 0
+        status, message = outcome(rc, "\n".join(output), cancel.is_set())
+        if status == "success":
+            finished = clock()
+            while clock() - finished < 0.45:
+                stamp, q = latest.get(3, (0, None))
+                if stamp > finished + 0.15:
+                    return measured_result(job, q)
+                time.sleep(0.02)
+            return measured_result(job, None)
         return status, message
     except Exception as exc:
         print("action", type(exc).__name__, str(exc)[:100])
@@ -207,13 +326,15 @@ def action(job, cancel):
         if p and p.poll() is None:
             p.terminate()
         if p:
+            p.stdin.close()
             p.stdout.close()
         with lock:
             active = None
+            phase = ""
 
 
 def dispatch(body, token):
-    global lease, until, active
+    global lease, until, active, phase
     op = body["op"]
     if op == "check":
         try:
@@ -307,7 +428,7 @@ def dispatch(body, token):
                 raise ValueError(allowed() or "另一页面正在控制")
             lease = secrets.token_hex(24)
             until = clock() + 5
-            note("网页已解锁 · 单次动作才申请 SDK 控制权")
+            note("网页已解锁 · 首次动作接管，空闲 25 秒释放")
             return dict(token=lease)
         if not lease or token != lease or clock() > until:
             raise ValueError("网页控制已失效")
@@ -323,6 +444,7 @@ def dispatch(body, token):
             for stage in sequence(job):
                 plan_for(cfg, q, stage)
             job.update(start=q)
+            phase = "准备连接"
             cancel = active = threading.Event()
             label = {"left": "左臂", "right": "右臂", "both": "双臂"}[job["side"]]
             note(
@@ -335,6 +457,7 @@ def dispatch(body, token):
                     "step": "微调",
                 }[job["kind"]]
                 + " "
+                + (f"J{job['joint']} · " if job["kind"] in ("angle", "step") else "")
                 + str(job.get("value", ""))
             )
         else:
@@ -402,6 +525,9 @@ class Web(BaseHTTPRequestHandler):
                         cams=[recent(i) is not None for i in range(3)],
                         history=list(history),
                         busy=active is not None,
+                        phase=phase,
+                        primed=primed,
+                        retained=retained,
                         claimed=bool(lease),
                         mine=lease is not None
                         and lease == self.headers.get("X-Session"),
