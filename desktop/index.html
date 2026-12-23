@@ -77,7 +77,16 @@
             ><span class="spacer"></span><span id="percent"></span>
           </div>
           <div class="grip">
-            <label for="target">目标</label>
+            <label for="opening">目标</label>
+            <input
+              id="opening"
+              type="range"
+              aria-label="夹爪目标开度，弧度"
+              min="0"
+              max="0.31"
+              step="0.001"
+              value="0"
+            />
             <input
               aria-label="目标开度，弧度"
               id="target"
@@ -85,7 +94,7 @@
               step=".001"
               min="0"
               max=".31"
-              placeholder="0 – 0.31"
+              placeholder="—"
               required
             /><span>rad</span><button id="set" data-move>设定</button>
           </div>

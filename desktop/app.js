@@ -114,6 +114,17 @@ function move(kind, text, value, joint) {
     },
   );
 }
+const opening = $("opening"),
+  target = $("target");
+let targetEdited = false;
+opening.oninput = () => {
+  targetEdited = true;
+  target.value = opening.valueAsNumber.toFixed(3);
+};
+target.oninput = () => {
+  targetEdited = true;
+  if (target.validity.valid) opening.value = target.value;
+};
 $("set").onclick = () => {
   if (!$("target").reportValidity()) return;
   const v = Number($("target").value);
@@ -318,16 +329,16 @@ $("snap").onclick = () => {
   a.download = names[focusCam] + "-" + Date.now() + ".jpg";
   a.click();
 };
-$("left").onclick = () => {
-  if (side !== 0) $("target").value = "";
-  side = 0;
+function selectSide(index) {
+  if (side === index) return;
+  side = index;
+  targetEdited = false;
+  target.value = "";
+  opening.value = "0";
   render();
-};
-$("right").onclick = () => {
-  if (side !== 1) $("target").value = "";
-  side = 1;
-  render();
-};
+}
+$("left").onclick = () => selectSide(0);
+$("right").onclick = () => selectSide(1);
 function render() {
   const s = state.status,
     q = state.q,
@@ -381,6 +392,17 @@ function render() {
     r.querySelector("b").style.left =
       Math.max(0, Math.min(100, 50 + angle / 3.6)) + "%";
   });
+  if (
+    !targetEdited &&
+    q &&
+    document.activeElement !== target &&
+    document.activeElement !== opening
+  ) {
+    const actual = q[12 + side];
+    opening.value = actual;
+    target.value =
+      actual > Number(opening.max) ? "" : opening.valueAsNumber.toFixed(3);
+  }
   $("gap").textContent = q ? q[12 + side].toFixed(4) + " rad" : "—";
   $("percent").textContent = q
     ? Math.max(0, (q[12 + side] / 1.526) * 100).toFixed(1) + "%"
@@ -394,7 +416,7 @@ function render() {
     );
   $("hint").textContent = state.busy
     ? "动作执行中 · Esc 请求停止"
-    : state.reason || "0 rad 闭合 · 百分比按电机角度估算";
+    : state.reason || "0 闭合 · 上限 0.31 rad · 点击设定后确认";
   const log = state.history?.join("\n") || "暂无操作";
   if ($("history").textContent !== log) $("history").textContent = log;
   cameras.forEach((v, i) => {

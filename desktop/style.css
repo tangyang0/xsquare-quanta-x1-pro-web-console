@@ -326,14 +326,27 @@ section {
 }
 .grip input {
   min-width: 0;
-  width: 44%;
 }
-.grip button {
+#opening {
   flex: 1;
+  padding: 0;
+  margin: 0;
+  height: 23px;
+  accent-color: #087c65;
+  cursor: ew-resize;
+}
+#target {
+  width: 80px;
+  padding: 7px;
+  font-variant-numeric: tabular-nums;
+  cursor: text;
+}
+.grip > :not(input) {
+  flex-shrink: 0;
 }
 .grip span {
   color: #769089;
-  margin-right: 6px;
+  font-size: 12px;
 }
 #hint {
   line-height: 1.6;
