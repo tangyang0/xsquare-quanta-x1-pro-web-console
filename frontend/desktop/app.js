@@ -123,7 +123,8 @@ function move(kind, text, value, joint) {
   };
   confirmJob(
     (kind === "zero" ? "双臂" : side ? "右臂" : "左臂") + " · " + text,
-    "请确认运动范围内无人、无障碍，现场有人看护物理急停。切换标签页仍保持接管，离开设备前请退出控制。",
+    (state.environmentCount === 0 ? "未建模桌面和周边物体，请现场核对运动间隙。\n" : "") +
+      "请确认运动范围内无人、无障碍，现场有人看护物理急停。切换标签页仍保持接管，离开设备前请退出控制。",
     async () => {
       pending = true;
       render();
@@ -291,6 +292,7 @@ function showReport(r) {
   const codes = (v) =>
     Array.isArray(v) && v.length === 0 ? "无" : (JSON.stringify(v) ?? "未知");
   add("h3", "运动检查");
+  if (state.environmentCount === 0) row("检查范围", "仅机器人自身及双臂之间，不含环境障碍物");
   row(
     "当前姿态",
     r.service === true

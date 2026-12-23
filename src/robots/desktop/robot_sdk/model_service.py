@@ -13,6 +13,18 @@ from xml.etree import ElementTree as ET
 import numpy as np
 
 
+def box_array(boxes):
+    """Explicitly empty scenes have zero (center, size) pairs."""
+    if not isinstance(boxes, dict):
+        raise ValueError("Expected named workcell obstacles")
+    if not boxes:
+        return np.empty((0, 2, 3), dtype=float)
+    raw = np.asarray(list(boxes.values()), dtype=float)
+    if raw.shape != (len(boxes), 2, 3) or not np.isfinite(raw).all() or np.any(raw[:, 1] <= 0):
+        raise ValueError("Invalid workcell obstacle")
+    return raw
+
+
 def distinct_boxes(boxes):
     """Keep the same occupied volume, omitting solids already inside another."""
     kept = {}
@@ -63,11 +75,9 @@ class Model:
         self.finger_boxes = {}
         self.finger_vertices = {}
         self.feedback = None
-        raw = np.array(list(workcell["boxes"].values()), float)
-        if not np.isfinite(raw).all() or np.any(raw[:, 1] <= 0):
-            raise ValueError("Invalid workcell obstacle")
+        box_array(workcell["boxes"])
         boxes = distinct_boxes(workcell["boxes"])
-        self.obstacles = np.asarray(list(boxes.values()), float)
+        self.obstacles = box_array(boxes)
         # Use a second, conservative envelope from every slave-arm visual STL.
         # Includes the camera and wrist meshes omitted in the factory collision model.
         for link in root.findall("link"):

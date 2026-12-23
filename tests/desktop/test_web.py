@@ -34,6 +34,14 @@ class Desktop(unittest.TestCase):
             ),
         )
 
+    def test_obstacle_configuration(self):
+        from src.robots.desktop.robot_sdk.model_service import box_array
+        self.assertEqual(box_array({}).shape, (0, 2, 3))
+        self.assertEqual(box_array({"test": [[0, 0, 0], [1, 1, 1]]}).shape, (1, 2, 3))
+        for bad in (None, [], {"bad": [[0, 0, 0], [1, 0, 1]]}, {"bad": [1, 2]}):
+            with self.assertRaises(ValueError):
+                box_array(bad)
+
     def test_robot_local(self):
         for mode in ("status", "standby", "video", "estop"):
             cmd = web.command(mode)

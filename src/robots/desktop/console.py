@@ -12,7 +12,7 @@ import threading
 import time
 
 
-from src.core.paths import ROOT, DESKTOP
+from src.core.paths import ROOT, DESKTOP, LOCAL
 
 from src.robots.desktop.kinematics import fk
 from src.robots.desktop.settings import profile
@@ -20,6 +20,8 @@ from src.robots.desktop.diagnostics import blockers, notices
 from src.robots.desktop.bridge import plan_for, sequence
 
 cfg = profile(name="desktop")
+scene_file = LOCAL / "workcell.local.json"
+environment_count = len(json.loads(scene_file.read_text())["boxes"]) if scene_file.exists() else 0
 
 clock = time.monotonic
 lock = threading.RLock()
@@ -508,6 +510,7 @@ def snapshot(token):
     with lock:
         return dict(
             status=recent("status"),
+            environmentCount=environment_count,
             q=q,
             limits=[
                 [cfg["arms"][side][key] for key in ("lower", "upper")]
