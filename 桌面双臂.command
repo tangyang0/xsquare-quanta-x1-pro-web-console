@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 url=http://127.0.0.1:8090
 online() {
-    curl -fsS --max-time 1 "$url/" 2>/dev/null | grep -q 'QUANTA · 桌面双臂'
+    curl -fsS --max-time 1 "$url/" 2>/dev/null | grep -q 'id="desktop-console"'
 }
 if online; then
     open "$url/"

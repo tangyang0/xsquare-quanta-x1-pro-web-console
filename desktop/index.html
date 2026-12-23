@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>QUANTA · 桌面双臂</title>
+    <title>X Square · 桌面双臂</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
-  <body>
+  <body id="desktop-console">
     <header>
       <div class="bar">
         <div class="brand">
@@ -21,37 +21,35 @@
             />
             <circle cx="18" cy="18" r="2.6" fill="white" />
           </svg>
-          QUANTA
+          X Square
         </div>
-        <span class="model">桌面双臂</span><span class="spacer"></span
-        ><span id="net">连接中</span
-        ><button id="stop">停止动作 <kbd>Esc</kbd></button
+        <div class="model">
+          <h1>桌面双臂</h1>
+          <div class="sub" id="info">正在连接设备</div>
+        </div>
+        <span class="spacer"></span><span id="net">连接中</span>
+        <div class="actions">
+          <button id="check">工位预检</button>
+          <button id="claim" class="primary" disabled>开启控制</button>
+        </div>
+        <button id="stop">停止动作 <kbd>Esc</kbd></button
         ><button id="estop"><i></i>急停</button>
       </div>
     </header>
     <main>
-      <div class="intro">
-        <div>
-          <h1>工位控制台</h1>
-          <div class="sub" id="info">DESKTOP　/　正在连接设备</div>
-        </div>
-        <div class="actions">
-          <button id="check">工位预检</button
-          ><button id="claim" class="primary" disabled>开启控制</button>
-        </div>
-      </div>
       <div class="layout">
         <section class="camera">
           <div class="title">
             <h2>实时画面</h2>
             <span id="count"></span><span class="spacer"></span
             ><button id="snap" class="small">保存当前帧</button
-            ><button id="expand" class="small">全屏</button>
+            ><button id="expand" class="small">画面全屏</button>
           </div>
           <div id="views"></div>
           <div class="foot">
-            <span>点击画面切换主视角</span><span class="spacer"></span
-            ><span id="clock"></span>
+            <span>点击切换主视角</span><span class="spacer"></span
+            ><span id="clock"></span
+            ><button id="workspace" class="small">控制台全屏</button>
           </div>
         </section>
         <section class="controls">
@@ -123,7 +121,7 @@
       <h2 id="heading"></h2>
       <p id="message"></p>
       <div class="actions">
-        <button id="no">取消</button
+        <button id="dialogStop">急停</button><button id="no">取消</button
         ><button class="primary" id="yes">确认</button>
       </div>
     </dialog>

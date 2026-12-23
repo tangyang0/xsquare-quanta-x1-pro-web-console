@@ -12,8 +12,18 @@ const cameras = names.map((name, i) => {
   const view = document.createElement("div");
   view.className = "view offline" + (i ? "" : " main");
   view.innerHTML = '<img alt="' + name + '"><span>' + name + "</span>";
+  view.tabIndex = 0;
+  view.setAttribute("role", "button");
+  view.setAttribute("aria-label", "切换到" + name);
+  view.onkeydown = (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      view.click();
+    }
+  };
   view.onclick = () => {
     focusCam = i;
+    $("snap").disabled = !state.cams?.[i];
     cameras.forEach((v, k) => v.classList.toggle("main", k === i));
   };
   $("views").append(view);
@@ -123,7 +133,7 @@ async function stop(op) {
   }
 }
 $("stop").onclick = () => stop("stop");
-$("estop").onclick = () => stop("estop");
+$("estop").onclick = $("dialogStop").onclick = () => stop("estop");
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.repeat) {
     e.preventDefault();
@@ -151,7 +161,7 @@ for (const id of ["scale", "check"]) {
     const b = $(id),
       label = b.textContent;
     b.disabled = true;
-    b.textContent = "采样中…";
+    b.textContent = id === "check" ? "预检中…" : "采样中…";
     try {
       await api(id);
       toast("已完成，请查看" + (id === "check" ? "操作记录" : "秤读数"));
@@ -163,8 +173,22 @@ for (const id of ["scale", "check"]) {
     }
   };
 }
-$("expand").onclick = () =>
-  cameras[focusCam].requestFullscreen().catch((e) => toast(e.message));
+async function fullscreen(el) {
+  try {
+    if (document.fullscreenElement === el) await document.exitFullscreen();
+    else if (el.requestFullscreen) await el.requestFullscreen();
+    else toast("此浏览器不支持全屏");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+$("workspace").onclick = () => fullscreen(document.documentElement);
+$("expand").onclick = () => fullscreen(cameras[focusCam]);
+document.addEventListener("fullscreenchange", () => {
+  $("workspace").textContent = document.fullscreenElement
+    ? "退出全屏"
+    : "控制台全屏";
+});
 $("snap").onclick = () => {
   const a = document.createElement("a");
   a.href = "/" + focusCam;
@@ -192,13 +216,11 @@ function render() {
         ? "设备告警"
         : "在线";
   $("net").className = connected && !s.estop && !s.faults.length ? "ok" : "";
-  $("info").textContent =
-    "DESKTOP　 /　" +
-    (s
-      ? s.version +
-        "　 /　" +
-        (s.busy ? "控制权占用" : s.mode === "idle" ? "空闲" : s.mode)
-      : "等待设备反馈");
+  $("info").textContent = s
+    ? s.version +
+      "　 /　" +
+      (s.busy ? "控制权占用" : s.mode === "idle" ? "空闲" : s.mode)
+    : "等待设备反馈";
   $("claim").textContent = mine
     ? "退出控制"
     : state.claimed
@@ -209,6 +231,8 @@ function render() {
   $("mode").textContent = state.busy ? "执行中" : mine ? "已解锁" : "只读";
   $("count").textContent = (state.cams || []).filter(Boolean).length + " / 3";
   $("snap").disabled = !state.cams?.[focusCam];
+  $("expand").disabled = !!state.busy || mine || !state.cams?.[focusCam];
+  $("expand").title = mine ? "请先退出控制以保持急停可见" : "放大当前相机";
   $("clock").textContent = new Date().toLocaleTimeString("zh-CN", {
     hour12: false,
   });
@@ -244,13 +268,12 @@ function render() {
     );
   $("hint").textContent = state.busy
     ? "动作执行中 · Esc 请求停止"
-    : state.reason ||
-      (!mine ? "开启控制后可微调。" : "") +
-        "常规开度 0–0.31 rad，百分比按电机角度估算。";
-  $("history").textContent = state.history?.join("\n") || "暂无操作";
+    : state.reason || "常规开度 0–0.31 rad · 百分比按电机角度估算";
+  const log = state.history?.join("\n") || "暂无操作";
+  if ($("history").textContent !== log) $("history").textContent = log;
   if (!state.scale) {
     $("weight").textContent = "— g";
-    $("scaleTime").textContent = "手动采样 24 帧 · 需秤屏点亮且位置与标定一致";
+    $("scaleTime").textContent = "24 帧采样 · 请保持秤屏点亮、位置固定";
   } else {
     const m = state.scale.match(/估读 ([-\d.]+) g/);
     $("weight").textContent = m ? m[1] + " g" : "读数未确认";
