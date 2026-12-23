@@ -20,11 +20,12 @@ def plan_for(c, q, job):
         raise ValueError("请选择机械臂")
     idx = int(side == "right")
     if (
-        kind == "grip"
+        kind == "opening"
         and type(job["value"]) in (float, int)
-        and 0 <= job["value"] <= 0.31
+        and 0 <= job["value"] <= 1
     ):
-        plan = grip(c, q, side, job["value"])
+        plan = grip(c, q, side, job["value"] * 1.526)
+        plan["name"] = "desktop_opening"
     elif kind == "zero":
         # Ordinary single-arm joint trajectory, never vendor Mode 9.
         plan = dict(
@@ -34,18 +35,19 @@ def plan_for(c, q, job):
             arm=idx,
             parts=[["joint_zero", [[0.005, [0.0] * 6]]]],
         )
-    elif kind == "step":
+    elif kind in ("step", "angle"):
         j, deg = job["joint"], job["value"]
         if (
             type(j) is not int
             or not 1 <= j <= 6
-            or deg not in (-1, -0.5, -0.1, 0.1, 0.5, 1)
-            or type(deg) is bool
+            or type(deg) not in (float, int)
+            or not math.isfinite(deg)
+            or (kind == "step" and deg not in (-1, -0.5, -0.1, 0.1, 0.5, 1))
         ):
             raise ValueError("无效步长")
         a = c["arms"][side]
         target = list(q[6 * idx : 6 * idx + 6])
-        target[j - 1] += math.radians(deg)
+        target[j - 1] = (target[j - 1] if kind == "step" else 0) + math.radians(deg)
         if not a["lower"][j - 1] <= target[j - 1] <= a["upper"][j - 1]:
             raise ValueError("目标超出关节限位")
         plan = dict(
@@ -53,12 +55,20 @@ def plan_for(c, q, job):
             name="web_step",
             start=q,
             arm=idx,
-            parts=[["step", [[0.005, target]]]],
+            parts=[[kind, [[0.005 if kind == "step" else 0.03, target]]]],
         )
     else:
         raise ValueError("不支持此操作")
     validate(plan, c)
     return plan
+
+
+def sequence(job):
+    if job["kind"] == "zero":
+        if job["side"] != "both":
+            raise ValueError("请刷新页面后使用双臂回零")
+        return [dict(job, side=side) for side in ("left", "right")]
+    return [job]
 
 
 def run_action(c, job):
@@ -74,7 +84,8 @@ def run_action(c, job):
     )
     deadline = time.monotonic() + 70
     alive = time.monotonic()
-    sent = done = False
+    sent = done = finished = False
+    jobs = sequence(job)
     last = "未收到完成反馈"
     try:
         while time.monotonic() < deadline:
@@ -89,7 +100,7 @@ def run_action(c, job):
                 continue
             line = p.stdout.readline().decode(errors="replace").strip()
             if not line and p.poll() is not None:
-                if p.returncode == 0 and done:
+                if p.returncode == 0 and finished:
                     return
                 raise RuntimeError(last)
             if not line:
@@ -100,20 +111,26 @@ def run_action(c, job):
                 raise RuntimeError("夹爪动作未完成")
             fields = line.split()
             if len(fields) > 1 and fields[1] == "ready":
-                if sent:
-                    if not done:
-                        raise RuntimeError(last)
+                q, _ = parse_ready(line)
+                if sent and not done:
+                    raise RuntimeError(last)
+                if (
+                    not sent
+                    and max(abs(a - b) for a, b in zip(q, job["start"], strict=True))
+                    > 0.008
+                ):
+                    raise RuntimeError("起点已变，请重新确认")
+                if sent and job["kind"] == "zero":
+                    if max(abs(v) for v in q[: 6 if jobs else 12]) > 0.032:
+                        raise RuntimeError("未确认关节回零")
+                if not jobs:
+                    finished = True
                     p.stdin.write(b"exit\n")
-                else:
-                    q, _ = parse_ready(line)
-                    if (
-                        max(abs(a - b) for a, b in zip(q, job["start"], strict=True))
-                        > 0.008
-                    ):
-                        raise RuntimeError("起点已变，请重新确认")
-                    plan = plan_for(c, q, job)
-                    p.stdin.write((encode(plan, line) + "\n").encode())
-                    sent = True
+                    continue
+                plan = plan_for(c, q, jobs.pop(0))
+                p.stdin.write((encode(plan, line) + "\n").encode())
+                sent = True
+                done = False
             elif (
                 len(fields) > 2
                 and fields[1] == "end"

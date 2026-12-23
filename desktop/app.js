@@ -35,7 +35,25 @@ const rows = Array.from({ length: 6 }, (_, i) => {
   row.innerHTML =
     "<span>J" +
     (i + 1) +
-    '</span><div class="track"><b></b></div><output>—</output><button data-move>−</button><button data-move>+</button>';
+    '</span><input class="track" type="range" step="0.1" data-move disabled><output>—</output><button data-move>−</button><button data-move>+</button>';
+  const slider = row.querySelector("input");
+  slider.setAttribute("aria-label", "J" + (i + 1) + " 目标角度");
+  slider.oninput = () => {
+    row.classList.add("preview");
+    row.querySelector("output").textContent =
+      slider.valueAsNumber.toFixed(1) + "°";
+  };
+  slider.onpointercancel = () => row.classList.remove("preview");
+  slider.onchange = () => {
+    row.classList.remove("preview");
+    if (!slider.disabled)
+      move(
+        "angle",
+        "J" + (i + 1) + " 目标 " + slider.value + "°",
+        slider.valueAsNumber,
+        i + 1,
+      );
+  };
   row.querySelectorAll("button").forEach((b, j) => {
     b.setAttribute("aria-label", "J" + (i + 1) + (j ? " 增加" : " 减少"));
     b.onclick = () => {
@@ -90,9 +108,14 @@ function confirmJob(title, msg, fn) {
 }
 $("no").onclick = () => $("dialog").close();
 function move(kind, text, value, joint) {
-  const job = { kind, side: side ? "right" : "left", value, joint };
+  const job = {
+    kind,
+    side: kind === "zero" ? "both" : side ? "right" : "left",
+    value,
+    joint,
+  };
   confirmJob(
-    (side ? "右臂" : "左臂") + " · " + text,
+    (kind === "zero" ? "双臂" : side ? "右臂" : "左臂") + " · " + text,
     "请确认运动范围内无人、无障碍，现场有人看护物理急停。动作完成后将释放 SDK 控制权。",
     async () => {
       pending = true;
@@ -114,6 +137,9 @@ function move(kind, text, value, joint) {
     },
   );
 }
+const fullStroke = 1.526;
+const normalized = (angle) => Math.max(0, Math.min(1, angle / fullStroke));
+const displayOpening = (angle) => normalized(angle).toFixed(3);
 const opening = $("opening"),
   target = $("target");
 let targetEdited = false;
@@ -128,21 +154,27 @@ target.oninput = () => {
 $("set").onclick = () => {
   if (!$("target").reportValidity()) return;
   const v = Number($("target").value);
-  move("grip", "夹爪目标 " + v + " rad", v);
+  move("opening", "夹爪开度 " + v, v);
 };
-$("zero").onclick = () => move("zero", "J1–J6 回到 0°，另一臂和夹爪保持不变");
+$("zero").onclick = () =>
+  move("zero", "先左臂后右臂，全部关节回到 0°，夹爪保持不变");
 $("claim").onclick = async () => {
   if (token) {
     await stop("release");
     return;
   }
-  confirmJob(
-    "开启网页控制",
-    "此页将独占网页操作席位。开启本身不会移动机械臂。切换标签页或断开连接将退出控制。",
-    async () => {
-      token = (await api("claim")).token;
-    },
-  );
+  $("claim").disabled = true;
+  try {
+    token = (await api("claim")).token;
+    if (document.hidden) await stop("release");
+    else {
+      state.mine = true;
+      render();
+      toast("已开启网页控制");
+    }
+  } catch (e) {
+    toast(e.message);
+  }
 };
 async function stop(op) {
   $("diagnosis").close();
@@ -217,15 +249,10 @@ function showReport(r) {
     right_arm_joint: "右臂关节",
     safety: "安全控制器",
   };
-  const level = r.issues.length ? "warn" : r.notices.length ? "info" : "ok";
-  add(
-    "strong",
-    (r.issues.length ? r.issues.length + " 项待核查" : "未发现阻塞项") +
-      " · " +
-      r.notices.length +
-      " 条提示",
-    "summary " + level,
-  );
+  const summary = r.issues.length
+    ? r.issues.length + " 项设备状态待核查"
+    : "设备状态未见异常";
+  add("strong", summary, "summary " + (r.issues.length ? "warn" : "ok"));
   add("p", r.sampled + " · 只读采样 · " + r.version, "sub");
   for (const [items, cls] of [
     [r.issues, "warn"],
@@ -240,6 +267,23 @@ function showReport(r) {
   }
   const codes = (v) =>
     Array.isArray(v) && v.length === 0 ? "无" : (JSON.stringify(v) ?? "未知");
+  add("h3", "运动检查");
+  row(
+    "当前姿态",
+    r.service === true
+      ? "通过"
+      : r.service === false
+        ? "未通过"
+        : "检查服务不可用",
+  );
+  if (r.service !== true)
+    add(
+      "p",
+      r.service === false
+        ? "当前姿态未通过模型检查。请核对关节反馈和障碍物间隙。"
+        : "未能连接机器人上的碰撞检查程序。",
+      "warn",
+    );
   add("h3", "运行与安全");
   row("工作模式", r.mode + " · 左臂 " + r.states[0] + " / 右臂 " + r.states[1]);
   row("控制权", r.occupied ? "已占用" : "空闲");
@@ -247,14 +291,6 @@ function showReport(r) {
   row("急停", r.estop === false ? "未触发" : r.estop ? "已触发" : "未知");
   row("全局告警", codes(r.faults));
   row("活动错误码", codes(r.active_errors));
-  row(
-    "MoveIt 当前姿态",
-    r.service === true
-      ? "检查通过"
-      : r.service === false
-        ? "未通过"
-        : "服务不可用",
-  );
   add("h3", "双臂与夹爪");
   for (const side of ["left", "right"]) {
     const [q, g] = r.arms[side],
@@ -263,7 +299,7 @@ function showReport(r) {
       label + "臂 J1–J6",
       q.map((x) => ((x * 180) / Math.PI).toFixed(2) + "°").join("  "),
     );
-    row(label + "夹爪", g.toFixed(5) + " rad");
+    row(label + "夹爪开度", displayOpening(g));
   }
   if (r.spacing_mm != null) row("基座间距", r.spacing_mm.toFixed(1) + " mm");
   if (r.tool_xyz)
@@ -280,9 +316,9 @@ function showReport(r) {
       u = r.units[k];
     row(
       labels[k],
-      "SDK " +
-        (r.components[k] ?? "未知") +
-        " · " +
+      (r.ignored.includes(k)
+        ? ""
+        : "SDK " + (r.components[k] ?? "未知") + " · ") +
         (m ? "电机级别 " + m[0] + "，错误码 " + m[1].join("/") : "无电机反馈") +
         " · " +
         (u ? "单元状态 " + u[0] + "，错误数 " + u[1] : "无单元反馈"),
@@ -331,6 +367,7 @@ $("snap").onclick = () => {
 };
 function selectSide(index) {
   if (side === index) return;
+  rows.forEach((row) => row.classList.remove("preview"));
   side = index;
   targetEdited = false;
   target.value = "";
@@ -375,7 +412,7 @@ function render() {
   });
   $("left").classList.toggle("on", !side);
   $("right").classList.toggle("on", !!side);
-  $("zero").textContent = side ? "右臂回零" : "左臂回零";
+
   $("tcp").innerHTML = ["X", "Y", "Z"]
     .map(
       (k, i) =>
@@ -388,9 +425,16 @@ function render() {
     .join("");
   rows.forEach((r, i) => {
     const angle = q ? (q[side * 6 + i] * 180) / Math.PI : 0;
+    const slider = r.querySelector("input");
+    if (!q || !mine) r.classList.remove("preview");
+    if (r.classList.contains("preview")) return;
     r.querySelector("output").textContent = q ? angle.toFixed(2) + "°" : "—";
-    r.querySelector("b").style.left =
-      Math.max(0, Math.min(100, 50 + angle / 3.6)) + "%";
+    if (state.limits) {
+      const [lo, hi] = state.limits[side];
+      slider.min = Math.ceil((lo[i] * 1800) / Math.PI) / 10;
+      slider.max = Math.floor((hi[i] * 1800) / Math.PI) / 10;
+      slider.value = angle;
+    }
   });
   if (
     !targetEdited &&
@@ -398,15 +442,12 @@ function render() {
     document.activeElement !== target &&
     document.activeElement !== opening
   ) {
-    const actual = q[12 + side];
+    const actual = Number(normalized(q[12 + side]).toFixed(3));
     opening.value = actual;
     target.value =
       actual > Number(opening.max) ? "" : opening.valueAsNumber.toFixed(3);
   }
-  $("gap").textContent = q ? q[12 + side].toFixed(4) + " rad" : "—";
-  $("percent").textContent = q
-    ? Math.max(0, (q[12 + side] / 1.526) * 100).toFixed(1) + "%"
-    : "";
+  $("gap").textContent = q ? displayOpening(q[12 + side]) : "—";
   document
     .querySelectorAll("[data-move]")
     .forEach(
@@ -416,7 +457,7 @@ function render() {
     );
   $("hint").textContent = state.busy
     ? "动作执行中 · Esc 请求停止"
-    : state.reason || "0 闭合 · 上限 0.31 rad · 点击设定后确认";
+    : state.reason || "0 闭合 · 1 全开 · 点击设定后确认";
   const log = state.history?.join("\n") || "暂无操作";
   if ($("history").textContent !== log) $("history").textContent = log;
   cameras.forEach((v, i) => {

@@ -105,7 +105,7 @@ kbd {
   color: #9b6535;
 }
 #net.ok,
-#percent {
+#gap {
   color: #087c65;
 }
 #net:before {
@@ -303,19 +303,20 @@ section {
   padding-right: 6px;
 }
 .track {
-  height: 4px;
-  background: #e4edeb;
-  border-radius: 9px;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  accent-color: #087c65;
+  height: 22px;
+  cursor: ew-resize;
 }
-.track b {
-  display: block;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #0c9678;
-  position: relative;
-  top: -2.5px;
-  transform: translateX(-50%);
+.track:disabled {
+  cursor: default;
+}
+.joint.preview output {
+  color: #087c65;
+  font-weight: bold;
 }
 #joints {
   border-bottom: 1px solid #e4ebe9;
@@ -705,10 +706,22 @@ dialog::backdrop {
     display: none;
   }
 }
-.controls .row #zero {
-  font-size: 12px;
-  padding: 3px 8px;
-  color: #076b57;
+.controls .title #zero {
+  min-width: 112px;
+  min-height: 36px;
+  font-size: 15px;
+  padding: 6px 16px;
+  color: #06624c;
+  background: #e1f5ed;
+  border-color: #86c7b4;
+}
+.controls .title #zero:disabled {
+  opacity: 0.68;
+}
+@media (max-height: 600px) {
+  .controls .title #zero {
+    min-height: 32px;
+  }
 }
 #diagnosis {
   width: 620px;

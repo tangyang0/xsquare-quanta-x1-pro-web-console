@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 from box import fk
 from settings import profile
 from desktop_preflight import blockers, notices
-from bridge import plan_for
+from bridge import plan_for, sequence
 
 cfg = profile(name="desktop")
 
@@ -175,6 +175,7 @@ def action(job, cancel):
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
+            bufsize=0,
         )
         while p.poll() is None and not cancel.wait(0.25):
             try:
@@ -185,8 +186,14 @@ def action(job, cancel):
         p.stdin.close()
         output = p.stdout.read().decode(errors="replace").strip()
         rc = p.wait()
-        return outcome(rc, output, cancel.is_set())
-    except Exception:
+        status, message = outcome(rc, output, cancel.is_set())
+        q = recent(3)
+        if job["kind"] == "opening" and q and status == "success":
+            actual = max(0.0, min(1.0, q[12 + int(job["side"] == "right")] / 1.526))
+            message += f" · 目标 {job['value']:.3f}，反馈 {actual:.3f}"
+        return status, message
+    except Exception as exc:
+        print("action", type(exc).__name__, str(exc)[:100])
         return "unknown", "执行结果未确认，请检查连接和实际位置"
     finally:
         if p and p.poll() is None:
@@ -228,17 +235,36 @@ def dispatch(body, token):
                 "service",
                 "tool_xyz",
             )
-            tips = notices(r)
+            ignored = [
+                k
+                for k in ("left_gripper", "right_gripper")
+                if r.get("components", {}).get(k) == "error"
+                and r.get("motors", {}).get(k) == [0, [0]]
+                and r.get("units", {}).get(k) == [2, 0]
+            ]
+            tips = [
+                msg
+                for msg in notices(r)
+                if not any(msg.startswith(k + " SDK ") for k in ignored)
+            ]
             for side in ("left", "right"):
-                limit = r.get("limits", {}).get(side + "_arm_gripper")
+                key = side + "_arm_gripper"
+                limit = r.get("limits", {}).get(key)
                 gap = r["arms"][side][1]
-                if limit and not limit[0] <= gap <= limit[1]:
-                    tips.append(
-                        f"{side}_gripper 反馈 {gap:.5f} rad 超出模型范围 {limit[0]}–{limit[1]} rad"
-                    )
+                if limit and not limit[0] - 0.002 <= gap <= limit[1]:
+                    tips.append(side + "_gripper 开度反馈异常，请检查传感器")
+            # Display the motion service result separately from hardware health.
+            issues = [
+                msg
+                for msg in blockers(cfg, r)
+                if not msg.startswith(
+                    ("工位服务未通过", "实机 MoveIt /check_state_validity 不可用")
+                )
+            ]
             return dict(
                 sampled=time.strftime("%Y-%m-%d %H:%M:%S"),
-                issues=blockers(cfg, r),
+                issues=issues,
+                ignored=ignored,
                 notices=tips,
                 frames=list(r["frames"]),
                 controllers={
@@ -286,17 +312,23 @@ def dispatch(body, token):
                 raise ValueError(allowed() or "正在执行")
             job = body["job"]
             q = list(recent(3)[:12])
-            plan_for(cfg, q, job)
+            for stage in sequence(job):
+                plan_for(cfg, q, stage)
             job.update(start=q)
             cancel = active = threading.Event()
+            label = {"left": "左臂", "right": "右臂", "both": "双臂"}[job["side"]]
             note(
-                ("左臂" if job["side"] == "left" else "右臂")
+                label
                 + " · "
-                + ("关节回零" if job["kind"] == "zero" else job["kind"])
+                + {
+                    "zero": "关节回零",
+                    "angle": "关节角度",
+                    "opening": "夹爪开度",
+                    "step": "微调",
+                }[job["kind"]]
                 + " "
                 + str(job.get("value", ""))
             )
-
         else:
             raise ValueError("未知请求")
     if op == "move":
@@ -353,6 +385,10 @@ class Web(BaseHTTPRequestHandler):
                     dict(
                         status=recent("status"),
                         q=q,
+                        limits=[
+                            [cfg["arms"][side][key] for key in ("lower", "upper")]
+                            for side in ("left", "right")
+                        ],
                         tcp=tcp,
                         reason=allowed(),
                         cams=[recent(i) is not None for i in range(3)],

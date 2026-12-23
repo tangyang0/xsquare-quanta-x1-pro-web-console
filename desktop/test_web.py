@@ -11,7 +11,7 @@ os.environ.setdefault(
     "QUANTA_CONTROL", str(Path(__file__).resolve().parents[2] / "quanta-codex-control")
 )
 import web
-from bridge import plan_for, run_action
+from bridge import plan_for, run_action, sequence
 
 Q = [0.0, 0.02, -0.02, 0.0, 0.0, 0.0] * 2
 
@@ -72,6 +72,20 @@ class Desktop(unittest.TestCase):
                     [k + 1 for k, v in enumerate(changed) if v != Q[k]], [j]
                 )
 
+    def test_sequence(self):
+        self.assertEqual(
+            [x["side"] for x in sequence(dict(kind="zero", side="both"))],
+            ["left", "right"],
+        )
+        with self.assertRaises(ValueError):
+            sequence(dict(kind="zero", side="left"))
+        for value in (-1, 1.01, True):
+            with self.assertRaises(ValueError):
+                plan_for(web.cfg, Q, dict(kind="opening", side="left", value=value))
+        for i in range(1, 7):
+            p = plan_for(web.cfg, Q, dict(kind="angle", side="right", joint=i, value=0))
+            self.assertEqual(p["parts"][0][1][0][1][i - 1], 0)
+
     def test_zero(self):
         from planning import path
         import numpy as np
@@ -92,7 +106,11 @@ class Desktop(unittest.TestCase):
         import json
 
         r = dict(
-            arms={"left": [Q, 0], "right": [Q, 0]},
+            arms={"left": [Q, -0.00134], "right": [Q, -0.01]},
+            limits={k + "_arm_gripper": [0, 1.526] for k in ("left", "right")},
+            components={"left_gripper": "error", "right_gripper": "error"},
+            motors={"left_gripper": [0, [0]], "right_gripper": [1, [8]]},
+            units={"left_gripper": [2, 0], "right_gripper": [2, 1]},
             frames={"front": 1234},
             controllers={},
             version="sample",
@@ -100,12 +118,19 @@ class Desktop(unittest.TestCase):
         )
         with (
             patch("web.subprocess.check_output", return_value=json.dumps(r)),
-            patch("web.blockers", return_value=["problem"]),
-            patch("web.notices", return_value=["notice"]),
+            patch("web.blockers", return_value=["problem", "工位服务未通过，请核对"]),
+            patch(
+                "web.notices",
+                return_value=["notice", "left_gripper SDK 组件状态 error"],
+            ),
         ):
             result = web.dispatch({"op": "check"}, None)
         self.assertEqual(result["issues"], ["problem"])
-        self.assertEqual(result["notices"], ["notice"])
+        self.assertEqual(result["ignored"], ["left_gripper"])
+        self.assertEqual(
+            result["notices"], ["notice", "right_gripper 开度反馈异常，请检查传感器"]
+        )
+        self.assertIs(result["service"], False)
         self.assertEqual(result["frames"], ["front"])
         self.assertIsNone(web.lease)
 
@@ -134,12 +159,12 @@ class Desktop(unittest.TestCase):
 
     def test_grip(self):
         for side in ("left", "right"):
-            for value in (0, 0.08, 0.31):
+            for value in (0, 0.1, 0.5, 1):
                 self.assertEqual(
-                    plan_for(web.cfg, Q, dict(kind="grip", side=side, value=value))[
+                    plan_for(web.cfg, Q, dict(kind="opening", side=side, value=value))[
                         "parts"
                     ],
-                    [["set_gripper", value]],
+                    [["set_gripper", value * 1.526]],
                 )
 
     def test_mock_session(self):
@@ -148,11 +173,33 @@ class Desktop(unittest.TestCase):
 def ready(): print('1 ready',json.dumps([0.,.02,-.02,0.,0.,0.]*2),'a'*24,flush=True)
 ready()
 p=json.loads(input())
-assert p['token']=='a'*24 and p['arm']==1 and p['parts']==[['set_gripper',0.08]]
-print('2 end grip',flush=True)
+assert p['token']=='a'*24 and p['arm']==1 and p['parts']==[['set_gripper',0.763]]
+print('2 end desktop_opening',flush=True)
 ready()
 assert input()=='exit'
 """
+        self.simulate(script, dict(kind="opening", side="right", value=0.5, start=Q))
+
+    def test_dual_session(self):
+        script = """import json
+q=[0.,.02,-.02,0.,0.,0.]*2
+for i in range(3):
+    print('1 ready', json.dumps(q), str(i)*24, flush=True)
+    if i==2:
+        assert input()=='exit'
+        break
+    p=json.loads(input())
+    assert p['arm']==i and p['token']==str(i)*24 and p['start']==q
+    assert p['parts']==[['joint_zero',[[.005,[0.]*6]]]]
+    q[i*6:i*6+6]=[0.]*6
+    print('2 end web_zero',flush=True)
+"""
+        job = dict(kind="zero", side="both", start=Q)
+        self.simulate(script, job)
+        with self.assertRaisesRegex(RuntimeError, "未确认关节回零"):
+            self.simulate(script.replace("=[0.]*6", "=[0.2]*6"), job)
+
+    def simulate(self, script, job):
         orig = web.subprocess.Popen
 
         def fake(cmd, **kw):
@@ -167,7 +214,7 @@ assert input()=='exit'
                 return poll._mock_wraps(read[1:], write, err, timeout)
 
             poll.side_effect = just_pipe
-            run_action(web.cfg, dict(kind="grip", side="right", value=0.08, start=Q))
+            run_action(web.cfg, job)
 
 
 if __name__ == "__main__":

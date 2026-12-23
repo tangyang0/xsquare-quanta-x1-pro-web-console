@@ -55,7 +55,8 @@
         <section class="controls">
           <div class="title">
             <h2>双臂控制</h2>
-            <span class="spacer"></span><b id="mode">只读</b>
+            <b id="mode">只读</b><span class="spacer"></span
+            ><button id="zero" data-move>双臂回零</button>
           </div>
           <div class="tabs">
             <button id="left">左臂</button
@@ -63,9 +64,9 @@
           </div>
           <div id="tcp"></div>
           <div class="row">
-            <strong>关节微调</strong
-            ><button id="zero" data-move>右臂回零</button
-            ><span class="spacer"></span>步长<select id="step">
+            <strong>关节角度</strong><span class="spacer"></span>步长<select
+              id="step"
+            >
               <option>0.1°</option>
               <option>0.5°</option>
               <option>1°</option>
@@ -73,30 +74,30 @@
           </div>
           <div id="joints"></div>
           <div class="row">
-            <strong>夹爪开度</strong><span id="gap"></span
-            ><span class="spacer"></span><span id="percent"></span>
+            <strong>夹爪开度</strong><span class="spacer"></span
+            ><span id="gap"></span>
           </div>
           <div class="grip">
             <label for="opening">目标</label>
             <input
               id="opening"
               type="range"
-              aria-label="夹爪目标开度，弧度"
+              aria-label="夹爪目标开度，0 到 1"
               min="0"
-              max="0.31"
+              max="1"
               step="0.001"
               value="0"
             />
             <input
-              aria-label="目标开度，弧度"
+              aria-label="目标开度，0 到 1"
               id="target"
               type="number"
-              step=".001"
+              step="0.001"
               min="0"
-              max=".31"
+              max="1"
               placeholder="—"
               required
-            /><span>rad</span><button id="set" data-move>设定</button>
+            /><button id="set" data-move>设定</button>
           </div>
           <p id="hint"></p>
         </section>
