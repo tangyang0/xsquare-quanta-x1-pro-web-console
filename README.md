@@ -3,7 +3,7 @@
 | 机型 | 启动方式 | 访问 |
 | --- | --- | --- |
 | 轮式 EX001 | 机器人端 `./run.sh` | 原机器人地址，端口 8088 |
-| X Square · 桌面双臂 | Mac 双击「桌面双臂.command」或运行 `./run-desktop.sh` | [打开桌面版](http://127.0.0.1:8090/) · [安装与操作说明](desktop/README.md) |
+| X Square · 桌面双臂 | 机器人端 systemd 自动启动 | http://机器人IP:8088/ · [安装与操作说明](desktop/README.md) |
 
 ## QUANTA · 量子一号 Pro 轮式版
 

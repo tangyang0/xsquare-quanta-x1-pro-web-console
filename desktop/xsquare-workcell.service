@@ -1,0 +1,14 @@
+[Unit]
+Description=X Square desktop read-only collision model supervisor
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/quanta-codex-control
+ExecStart=/bin/bash %h/xsquare-quanta-x1-pro-web-console/desktop/watch-model.sh
+Restart=always
+RestartSec=10
+Environment=OPENBLAS_NUM_THREADS=1
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

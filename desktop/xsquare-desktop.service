@@ -1,0 +1,17 @@
+[Unit]
+Description=X Square desktop dual-arm web console
+Wants=xsquare-workcell.service
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/xsquare-quanta-x1-pro-web-console
+ExecStart=/bin/bash %h/xsquare-quanta-x1-pro-web-console/run-desktop.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=12
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

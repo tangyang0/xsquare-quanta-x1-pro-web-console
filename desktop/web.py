@@ -1,4 +1,4 @@
-"""Single operator, loopback-only desktop console."""
+"""Single-operator desktop console hosted on the robot LAN."""
 
 import collections
 import json
@@ -6,7 +6,8 @@ import math
 import os
 import secrets
 import select
-import shlex
+import socket
+import ipaddress
 import struct
 import subprocess
 import sys
@@ -25,18 +26,45 @@ from bridge import plan_for, sequence
 
 cfg = profile(name="desktop")
 
-host = cfg["ssh_alias"]
-ssh = [
-    "ssh",
-    "-T",
-    "-oBatchMode=yes",
-    "-oStrictHostKeyChecking=yes",
-    "-oConnectTimeout=5",
-    "-oServerAliveInterval=3",
-    "-oServerAliveCountMax=2",
-    host,
-]
-origin = "http://127.0.0.1:8090"
+PORT = 8088
+INTERFACE = os.environ.get("DESKTOP_INTERFACE", "wlo1")
+LAN_RANGES = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
+
+
+def interface_address():
+    data = subprocess.check_output(
+        ["ip", "-j", "-4", "addr", "show", "dev", INTERFACE], timeout=3
+    )
+    for item in json.loads(data)[0]["addr_info"]:
+        iface = ipaddress.ip_interface(f"{item['local']}/{item['prefixlen']}")
+        if any(iface.network.subnet_of(net) for net in LAN_RANGES):
+            return iface
+    raise RuntimeError("No private IPv4 address on " + INTERFACE)
+
+
+class RobotServer(ThreadingHTTPServer):
+    request_queue_size = 64
+
+    def __init__(self, iface):
+        self.iface = iface
+        self.next_check = time.monotonic() + 10
+        super().__init__((str(iface.ip), PORT), Web)
+        self.origin = f"http://{iface.ip}:{PORT}"
+
+    def verify_request(self, request, client_address):
+        return ipaddress.ip_address(client_address[0]) in self.iface.network
+
+    def service_actions(self):
+        # Let systemd rebind after DHCP changes, never during an active session.
+        if time.monotonic() >= self.next_check and not (active or lease):
+            self.next_check = time.monotonic() + 10
+            if interface_address() != self.iface:
+                raise RuntimeError("LAN address changed")
+
+
 clock = time.monotonic
 lock = threading.RLock()
 history = collections.deque(maxlen=40)
@@ -115,10 +143,7 @@ def note(msg):
 def command(op, *args):
     if op == "video":
         args = ((HERE / "stream_guard.py").read_text(),)
-    return ssh + [
-        "cd ~/quanta-codex-control && OPENBLAS_NUM_THREADS=1 exec .venv/bin/python -u -c "
-        + shlex.join([(HERE / "bridge.py").read_text(), op, cfg["device_sn"], *args])
-    ]
+    return [sys.executable, "-u", str(HERE / "bridge.py"), op, cfg["device_sn"], *args]
 
 
 def read_loop(op):
@@ -156,9 +181,12 @@ def read_loop(op):
             time.sleep(2)
         finally:
             if p:
-                p.stdin.close()
-                p.terminate()
-                p.wait()
+                if op == "video":
+                    discard(p)
+                else:
+                    p.stdin.close()
+                    p.terminate()
+                    p.wait()
 
 
 def recent(k):
@@ -348,10 +376,8 @@ def dispatch(body, token):
     if op == "check":
         try:
             raw = subprocess.check_output(
-                ssh
-                + [
-                    "cd ~/quanta-codex-control && .venv/bin/python desktop_preflight.py --robot"
-                ],
+                [sys.executable, str(ROOT / "desktop_preflight.py"), "--robot"],
+                cwd=ROOT,
                 timeout=35,
                 stderr=subprocess.PIPE,
             )
@@ -413,12 +439,8 @@ def dispatch(body, token):
             )
         except subprocess.TimeoutExpired:
             raise ValueError("诊断超时，请检查机器人连接后重试") from None
-        except subprocess.CalledProcessError as exc:
-            raise ValueError(
-                "SSH 连接失败，请检查网络和设备地址"
-                if exc.returncode == 255
-                else "机器人未完成诊断，请检查 SDK 和 ROS 服务"
-            ) from None
+        except subprocess.CalledProcessError:
+            raise ValueError("机器人未完成诊断，请检查 SDK 和 ROS 服务") from None
         except (KeyError, TypeError, ValueError):
             raise ValueError("诊断数据不完整或格式异常，请重新检测") from None
     if op in ("estop", "stop"):
@@ -500,7 +522,7 @@ class Web(BaseHTTPRequestHandler):
 
     def do_GET(self):
         global viewed
-        if "http://" + self.headers.get("Host", "") != origin:
+        if "http://" + self.headers.get("Host", "") != self.server.origin:
             return self.send_error(403)
         path = self.path.split("?")[0]
         if path in ("/", "/app.js", "/style.css"):
@@ -554,8 +576,8 @@ class Web(BaseHTTPRequestHandler):
     def do_POST(self):
         if (
             self.path != "/api"
-            or "http://" + self.headers.get("Host", "") != origin
-            or self.headers.get("Origin") != origin
+            or "http://" + self.headers.get("Host", "") != self.server.origin
+            or self.headers.get("Origin") != self.server.origin
             or self.headers.get_content_type() != "application/json"
         ):
             return self.send_error(403)
@@ -577,8 +599,11 @@ class Web(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    http = ThreadingHTTPServer(("127.0.0.1", 8090), Web)
+    if socket.gethostname() != cfg["hostname"] or not cfg.get("desktop_workcell"):
+        raise SystemExit("Run on the configured desktop robot")
+    os.chdir(ROOT)
+    http = RobotServer(interface_address())
     for fn, args in [(read_loop, ("video",)), (read_loop, ("status",)), (watchdog, ())]:
         threading.Thread(target=fn, args=args, daemon=True).start()
-    print(origin)
+    print(http.origin)
     http.serve_forever()

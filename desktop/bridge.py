@@ -1,4 +1,4 @@
-"""Executed over SSH in the existing desktop control checkout. No installed daemon."""
+"""Robot-local subprocess in the desktop control checkout."""
 
 import json
 import math
@@ -8,6 +8,11 @@ import socket
 import subprocess
 import sys
 import time
+
+
+# Cartesian planning targets in m/s. The robot also enforces profile limits.
+ARM_SPEED = 0.09
+STEP_SPEED = 0.025
 
 
 def plan_for(c, q, job):
@@ -33,7 +38,7 @@ def plan_for(c, q, job):
             name="web_zero",
             start=q,
             arm=idx,
-            parts=[["joint_zero", [[0.03, [0.0] * 6]]]],
+            parts=[["joint_zero", [[ARM_SPEED, [0.0] * 6]]]],
         )
     elif kind in ("step", "angle"):
         j, deg = job["joint"], job["value"]
@@ -55,7 +60,7 @@ def plan_for(c, q, job):
             name="web_step",
             start=q,
             arm=idx,
-            parts=[[kind, [[0.005 if kind == "step" else 0.03, target]]]],
+            parts=[[kind, [[STEP_SPEED if kind == "step" else ARM_SPEED, target]]]],
         )
     else:
         raise ValueError("不支持此操作")
@@ -73,7 +78,7 @@ def sequence(job):
 
 def next_job(timeout):
     # Heartbeats are dots, jobs are newline-delimited JSON. Avoid buffered
-    # reads swallowing the heartbeat needed to detect SSH disconnection.
+    # reads swallowing the heartbeat needed to detect parent disconnection.
     deadline = time.monotonic() + timeout
     packet = bytearray()
     while time.monotonic() < deadline:
@@ -98,7 +103,7 @@ def next_job(timeout):
 def run_action(c, job=None):
     from client import parse_ready, encode
 
-    # A pipe on the robot propagates lost browser/SSH keepalives to server.py.
+    # A pipe on the robot propagates lost browser/parent keepalives to server.py.
     warm = job is None
     p = subprocess.Popen(
         [
@@ -224,6 +229,7 @@ def run_action(c, job=None):
 
 
 def main():
+    sys.path.insert(0, os.getcwd())
     from settings import profile, verify_model
     from robot_sdk.quanta_sdk import SDK
     from contextlib import closing
@@ -270,13 +276,13 @@ def main():
                 time.sleep(1)
     if op == "video":
         source = open("recording/subscribe.py").read()
-        # Keep the ROS timestamp checks; cap camera bandwidth on the SSH link.
+        # Keep the ROS timestamp checks; cap camera bandwidth on the LAN.
         marker = "stamp <= latest.get(index, 0)"
         if marker not in source:
             raise RuntimeError("Unknown camera reader version")
         source = source.replace(marker, "stamp - latest.get(index, 0) < 110000000")
-        os.execvp(
-            "docker",
+        # Let gRPC finish cleaning up its native threads in the parent.
+        subprocess.run(
             [
                 "docker",
                 "exec",
@@ -290,6 +296,7 @@ def main():
                 "3600",
                 *[c["camera_topics"][k] for k in ("front", "left", "right")],
             ],
+            check=True,
         )
     elif op == "standby":
         run_action(c)

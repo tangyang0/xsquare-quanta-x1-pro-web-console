@@ -36,6 +36,25 @@ class Desktop(unittest.TestCase):
             ),
         )
 
+    def test_robot_local(self):
+        for mode in ("status", "standby", "video", "estop"):
+            cmd = web.command(mode)
+            self.assertEqual(cmd[0], sys.executable)
+            self.assertEqual(cmd[3], mode)
+            self.assertNotIn("ssh", cmd)
+
+    def test_lan(self):
+        from types import SimpleNamespace
+        import ipaddress
+
+        server = SimpleNamespace(iface=ipaddress.ip_interface("192.168.1.22/24"))
+        self.assertTrue(
+            web.RobotServer.verify_request(server, None, ("192.168.1.21", 1))
+        )
+        self.assertFalse(
+            web.RobotServer.verify_request(server, None, ("192.168.2.21", 1))
+        )
+
     def test_lease(self):
         token = web.dispatch(dict(op="claim"), None)["token"]
         for op in ("claim", "ping", "move", "release"):
@@ -101,7 +120,7 @@ class Desktop(unittest.TestCase):
         for idx, side in enumerate(("left", "right")):
             plan = plan_for(web.cfg, Q, dict(kind="zero", side=side))
             self.assertEqual(plan["arm"], idx)
-            self.assertEqual(plan["parts"], [["joint_zero", [[0.03, [0.0] * 6]]]])
+            self.assertEqual(plan["parts"], [["joint_zero", [[0.09, [0.0] * 6]]]])
             curve = path(
                 np.array(Q[6 * idx : 6 * idx + 6]),
                 plan["parts"][0][1],
@@ -153,7 +172,7 @@ class Desktop(unittest.TestCase):
     def test_estop_rpc_mock(self):
         with patch("web.subprocess.run") as call:
             web.dispatch(dict(op="estop"), None)
-            self.assertIn("estop", call.call_args.args[0][-1])
+            self.assertEqual(call.call_args.args[0], web.command("estop"))
             self.assertTrue(call.call_args.kwargs["check"])
 
     def test_standby_idle(self):
@@ -240,7 +259,7 @@ for i in range(3):
         break
     p=json.loads(input())
     assert p['arm']==i and p['token']==str(i)*24 and p['start']==q
-    assert p['parts']==[['joint_zero',[[.03,[0.]*6]]]]
+    assert p['parts']==[['joint_zero',[[.09,[0.]*6]]]]
     q[i*6:i*6+6]=[0.]*6
     print('2 end web_zero',flush=True)
 """

@@ -1,13 +1,25 @@
 # X Square · 桌面双臂
 
-在操作员 Mac 上运行，默认地址为 [127.0.0.1:8090](http://127.0.0.1:8090)。浏览器和服务在同一台电脑，不向局域网开放。轮式版仍由原来的 run.sh 启动，两套服务不互相转发指令。
+网页和执行程序均在桌面机器人运行。连接同一受信局域网后打开 `http://机器人IP:8088/`。默认绑定 wlo1 的私有 IPv4 地址，只接受同网段客户端。轮式版在另一台主机上运行，两者互相独立。
+
+**仅限受信、隔离的控制网络**。沿用轮式版的免密码方式，同网段访问者可以查看相机并申请控制权。不要将端口转发到公网。网页同源检查和单人会话不能代替用户身份验证。
 
 ## 部署
 
-- 使用同级目录 quanta-codex-control 的 Python 虚拟环境及配置。执行端还需要支持 server.py --standby desktop 的版本，包括 desktop_checks.py 和配套 check_path.py。其他位置可通过 QUANTA_CONTROL 指定绝对路径。
-- 机器人端已部署 ~/quanta-codex-control 及独立虚拟环境、设备配置、ROS 容器、recording/subscribe.py、工位服务。使用已核对主机指纹的 SSH 别名，支持免交互密钥登录。不会安装或启动机器人上的常驻网页服务。
-- 在网页仓库根目录双击「桌面双臂.command」或执行 ./run-desktop.sh。停止服务可在对应终端按 Ctrl+C。打开页面约数秒后显示现场数据，最后一个页面关闭约 12 秒后释放视频与状态订阅。
-- 离线测试可在仓库根运行 ../quanta-codex-control/.venv/bin/python desktop/test_web.py。测试使用假执行进程，不发送实机命令。
+在已配置桌面控制程序的机器人上，将本仓库的 desktop 目录及 run-desktop.sh 放在 `~/xsquare-quanta-x1-pro-web-console/`。保留 `~/quanta-codex-control/`、虚拟环境、设备配置与 ROS 容器。由已启用 linger 的设备用户执行：
+
+```bash
+cd ~/xsquare-quanta-x1-pro-web-console
+mkdir -p ~/.config/systemd/user
+cp desktop/xsquare-*.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now xsquare-desktop.service xsquare-workcell.service
+systemctl --user status xsquare-desktop.service xsquare-workcell.service
+```
+
+用 `ip -4 addr show dev wlo1` 查询地址。网卡名称不同可在网页服务的 systemd override 中设置 DESKTOP_INTERFACE。网页服务等待网络并在 DHCP 地址变化后重启。只读碰撞模型由独立服务监看，容器重启后自动补启。两项服务开机均不接管、不执行动作。相机按需订阅，最后一个页面关闭约 12 秒后释放。
+
+`桌面双臂.command` 仅为 Mac 浏览器快捷方式，从本地 SSH 配置读取 IP，不启动服务。浏览器直接使用 IP 无需 SSH。离线测试可运行 `../quanta-codex-control/.venv/bin/python desktop/test_web.py`。
 
 ## 单屏布局
 
@@ -19,9 +31,9 @@
 
 单击「开启控制」后立即连接机器人并申请 SDK 控制权，进入关节控制模式，不发送运动计划。页面显示「已接管」后才能提交动作。申请期间可取消。空闲 25 秒、退出控制或失联后释放，下一次须手动开启。每段动作重新取得 ready 起点和一次性令牌，使用实时关节反馈，逐点执行 MoveIt 检查。操作记录的开始执行时间从提交命令算到执行端报告 begin，实际电机响应另有延迟。
 
-- 关节滑块在该侧关节限位内预览绝对角度，释放后确认。加减按钮可微调 0.1°、0.5° 或 1°。滑块和微调的规划 TCP 速度参数分别为 30 和 5 mm/s。
-- 夹爪开度统一为 0 至 1，步长 0.001。0 闭合，1 对应原厂模型上限 1.526 rad。点击设定并确认才执行。切换机械臂会重置目标。执行端需支持独立的 desktop_opening 计划。
-- 大按钮「双臂回零」依次执行左臂和右臂六关节归零，规划 TCP 速度参数为 30 mm/s，不改变夹爪。每段独立检查，左侧未确认则不启动右侧。执行中断时可能只完成部分动作。
+- 关节滑块在该侧关节限位内预览绝对角度，释放后确认。加减按钮可微调 0.1°、0.5° 或 1°。滑块和微调的规划 TCP 速度参数分别为 90 和 25 mm/s。
+- 夹爪开度统一为 0 至 1，步长 0.001。0 闭合，1 对应原厂模型上限 1.526 rad。点击设定并确认才执行。桌面网页会话采用梯形速度曲线，夹爪短行程最短 0.34 秒，全行程约 1.37 秒，均包含末端反馈等待。切换机械臂会重置目标。执行端需支持独立的 desktop_opening 计划。
+- 大按钮「双臂回零」依次执行左臂和右臂六关节归零，规划 TCP 速度参数为 90 mm/s，不改变夹爪。每段独立检查，左侧未确认则不启动右侧。执行中断时可能只完成部分动作。
 
 没有自动回零、急停恢复、底盘、升降或任意 SDK 调用入口。
 
