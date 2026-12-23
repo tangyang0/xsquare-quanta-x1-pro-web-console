@@ -72,20 +72,75 @@ class Desktop(unittest.TestCase):
                     [k + 1 for k, v in enumerate(changed) if v != Q[k]], [j]
                 )
 
+    def test_zero(self):
+        from planning import path
+        import numpy as np
+
+        for idx, side in enumerate(("left", "right")):
+            plan = plan_for(web.cfg, Q, dict(kind="zero", side=side))
+            self.assertEqual(plan["arm"], idx)
+            self.assertEqual(plan["parts"], [["joint_zero", [[0.005, [0.0] * 6]]]])
+            curve = path(
+                np.array(Q[6 * idx : 6 * idx + 6]),
+                plan["parts"][0][1],
+                web.cfg["arms"][side],
+                web.cfg["motion"],
+            )
+            np.testing.assert_allclose(curve[-1], 0, atol=1e-6)
+
+    def test_diagnosis(self):
+        import json
+
+        r = dict(
+            arms={"left": [Q, 0], "right": [Q, 0]},
+            frames={"front": 1234},
+            controllers={},
+            version="sample",
+            service=False,
+        )
+        with (
+            patch("web.subprocess.check_output", return_value=json.dumps(r)),
+            patch("web.blockers", return_value=["problem"]),
+            patch("web.notices", return_value=["notice"]),
+        ):
+            result = web.dispatch({"op": "check"}, None)
+        self.assertEqual(result["issues"], ["problem"])
+        self.assertEqual(result["notices"], ["notice"])
+        self.assertEqual(result["frames"], ["front"])
+        self.assertIsNone(web.lease)
+
+    def test_result(self):
+        for rc, out, stop, want in [
+            (0, "WEB_ACTION_COMPLETE", False, "success"),
+            (0, "", False, "unknown"),
+            (1, "refused", False, "failed"),
+            (255, "lost", False, "unknown"),
+            (1, "stop", True, "unknown"),
+        ]:
+            self.assertEqual(web.outcome(rc, out, stop)[0], want)
+
     def test_limits(self):
         for job in [
             dict(kind="step", side="left", joint=1, value=2),
             dict(kind="home", side="left"),
             dict(kind="grip", side="right", value=0.32),
             dict(kind="full-open", side="left"),
+            dict(kind="full-open", side="right"),
+            dict(kind="first-lift", side="right"),
             dict(kind="step", side="right", joint=2, value=-1),
         ]:
             with self.assertRaises(ValueError):
                 plan_for(web.cfg, [0.0] * 12, job)
-        self.assertEqual(
-            plan_for(web.cfg, Q, dict(kind="full-open", side="right"))["parts"],
-            [["open", 1.526]],
-        )
+
+    def test_grip(self):
+        for side in ("left", "right"):
+            for value in (0, 0.08, 0.31):
+                self.assertEqual(
+                    plan_for(web.cfg, Q, dict(kind="grip", side=side, value=value))[
+                        "parts"
+                    ],
+                    [["set_gripper", value]],
+                )
 
     def test_mock_session(self):
         # Substitute an isolated dummy process for the robot server, no live code.

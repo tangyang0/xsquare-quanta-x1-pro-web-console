@@ -29,7 +29,7 @@
         </div>
         <span class="spacer"></span><span id="net">连接中</span>
         <div class="actions">
-          <button id="check">工位预检</button>
+          <button id="check">设备诊断</button>
           <button id="claim" class="primary" disabled>开启控制</button>
         </div>
         <button id="stop">停止动作 <kbd>Esc</kbd></button
@@ -63,9 +63,9 @@
           </div>
           <div id="tcp"></div>
           <div class="row">
-            <strong>关节微调</strong><span class="spacer"></span>步长<select
-              id="step"
-            >
+            <strong>关节微调</strong
+            ><button id="zero" data-move>右臂回零</button
+            ><span class="spacer"></span>步长<select id="step">
               <option>0.1°</option>
               <option>0.5°</option>
               <option>1°</option>
@@ -73,24 +73,21 @@
           </div>
           <div id="joints"></div>
           <div class="row">
-            <strong>夹爪</strong><span id="gap"></span
+            <strong>夹爪开度</strong><span id="gap"></span
             ><span class="spacer"></span><span id="percent"></span>
           </div>
           <div class="grip">
+            <label for="target">目标</label>
             <input
               aria-label="目标开度，弧度"
               id="target"
               type="number"
-              step=".01"
+              step=".001"
               min="0"
               max=".31"
-              value="0.08"
-            /><span>rad</span><button id="set" data-move>设定</button
-            ><button id="close" data-move>闭合</button>
-          </div>
-          <div class="actions" id="trials">
-            <button id="open" data-move>右爪全开</button
-            ><button id="lift" data-move>右臂上抬 5 mm</button>
+              placeholder="0 – 0.31"
+              required
+            /><span>rad</span><button id="set" data-move>设定</button>
           </div>
           <p id="hint"></p>
         </section>
@@ -106,6 +103,19 @@
         网页停止仅取消本控制台动作。网络急停依赖连接，请始终安排现场人员看护物理急停。
       </footer>
     </main>
+    <dialog id="diagnosis" aria-labelledby="diagTitle">
+      <div class="title">
+        <h2 id="diagTitle">设备诊断</h2>
+        <span class="spacer"></span
+        ><button id="diagClose" aria-label="关闭诊断">关闭</button>
+      </div>
+      <div id="report" aria-live="polite"></div>
+      <div class="actions">
+        <button id="diagStop">停止动作</button
+        ><button id="diagEStop">急停</button><span class="spacer"></span
+        ><button class="primary" id="retry">重新检测</button>
+      </div>
+    </dialog>
     <dialog id="dialog">
       <h2 id="heading"></h2>
       <p id="message"></p>
@@ -114,7 +124,7 @@
         ><button class="primary" id="yes">确认</button>
       </div>
     </dialog>
-    <div id="toast" hidden></div>
+    <div id="toast" role="status" hidden></div>
     <script src="/app.js"></script>
   </body>
 </html>

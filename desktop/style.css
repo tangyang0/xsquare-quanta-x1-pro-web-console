@@ -234,7 +234,6 @@ section {
   color: #08755d;
 }
 .tabs,
-.actions#trials,
 #tcp {
   display: flex;
   gap: 8px;
@@ -244,11 +243,8 @@ section {
   border-radius: 9px;
   padding: 4px;
 }
-.tabs button,
-#trials button {
-  flex: 1;
-}
 .tabs button {
+  flex: 1;
   background: transparent;
   border: none;
   color: #61726c;
@@ -329,7 +325,8 @@ section {
   gap: 8px;
 }
 .grip input {
-  width: 85px;
+  min-width: 0;
+  width: 44%;
 }
 .grip button {
   flex: 1;
@@ -337,9 +334,6 @@ section {
 .grip span {
   color: #769089;
   margin-right: 6px;
-}
-#trials {
-  margin-top: 10px;
 }
 #hint {
   line-height: 1.6;
@@ -546,7 +540,6 @@ dialog::backdrop {
   #target {
     padding: clamp(4px, 0.9dvh, 10px);
   }
-  #trials,
   #hint {
     margin-top: var(--g);
   }
@@ -597,7 +590,6 @@ dialog::backdrop {
     line-height: 1.25;
     min-height: 15px;
   }
-  #trials,
   #hint {
     margin-top: 5px;
   }
@@ -699,4 +691,87 @@ dialog::backdrop {
   #clock {
     display: none;
   }
+}
+.controls .row #zero {
+  font-size: 12px;
+  padding: 3px 8px;
+  color: #076b57;
+}
+#diagnosis {
+  width: 620px;
+  max-width: 94vw;
+  max-height: 90dvh;
+  padding: 18px 22px;
+}
+#diagnosis[open] {
+  display: flex;
+  flex-direction: column;
+}
+#diagnosis .title {
+  margin: 0 0 12px;
+}
+#diagnosis .actions {
+  padding-top: 12px;
+  border-top: 1px solid #dee7e4;
+  gap: 6px;
+}
+#diagEStop {
+  background: #c93236;
+  color: white;
+}
+#report {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 8px 10px 0;
+  min-height: 96px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#report p {
+  margin: 6px 0;
+  font-size: 13px;
+}
+#report h3 {
+  font-size: 14px;
+  background: #eff5f3;
+  padding: 6px 10px;
+  border-radius: 6px;
+  margin: 14px 0 3px;
+}
+#report .ok {
+  color: #087c65;
+}
+#report .warn {
+  color: #b52327;
+}
+#report .info {
+  color: #91570b;
+}
+.diagRow {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 6px;
+  font-size: 13px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #eff3f2;
+}
+.diagRow span:first-child {
+  color: #58706b;
+}
+.diagRow span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#toast.success {
+  background: #08755d;
+}
+#toast.failed {
+  background: #b52327;
+}
+#toast.unknown {
+  background: #895209;
+}
+#toast {
+  max-width: min(550px, 90vw);
+  overflow-wrap: anywhere;
 }

@@ -12,7 +12,6 @@ import time
 
 def plan_for(c, q, job):
     from client import grip
-    from desktop_trial import trial_plan
     from planning import validate
 
     side = job["side"]
@@ -20,14 +19,21 @@ def plan_for(c, q, job):
     if side not in ("left", "right"):
         raise ValueError("请选择机械臂")
     idx = int(side == "right")
-    if kind in ("full-open", "first-lift") and idx:
-        plan = trial_plan(c, q, kind)
-    elif (
+    if (
         kind == "grip"
         and type(job["value"]) in (float, int)
         and 0 <= job["value"] <= 0.31
     ):
         plan = grip(c, q, side, job["value"])
+    elif kind == "zero":
+        # Ordinary single-arm joint trajectory, never vendor Mode 9.
+        plan = dict(
+            profile="desktop",
+            name="web_zero",
+            start=q,
+            arm=idx,
+            parts=[["joint_zero", [[0.005, [0.0] * 6]]]],
+        )
     elif kind == "step":
         j, deg = job["joint"], job["value"]
         if (
@@ -88,6 +94,10 @@ def run_action(c, job):
                 raise RuntimeError(last)
             if not line:
                 continue
+            if "Invalid robot state at sample" in line:
+                raise RuntimeError("MoveIt 姿态或路径检查未通过")
+            if "incomplete " in line:
+                raise RuntimeError("夹爪动作未完成")
             fields = line.split()
             if len(fields) > 1 and fields[1] == "ready":
                 if sent:
@@ -119,6 +129,7 @@ def run_action(c, job):
         if p.poll() is None:
             p.terminate()
             p.wait(timeout=55)
+        p.stdout.close()
 
 
 def main():
@@ -195,6 +206,7 @@ def main():
         if not select.select([0], [], [], 2)[0] or not os.read(0, 4096):
             raise RuntimeError("控制已取消")
         run_action(c, job)
+        print("WEB_ACTION_COMPLETE", flush=True)
 
 
 if __name__ == "__main__":

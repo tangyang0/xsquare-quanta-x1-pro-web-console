@@ -51,10 +51,12 @@ const rows = Array.from({ length: 6 }, (_, i) => {
   $("joints").append(row);
   return row;
 });
-function toast(msg) {
+function toast(msg, kind = "") {
+  $("toast").className = kind;
   $("toast").textContent = msg;
   $("toast").hidden = false;
   clearTimeout(timer);
+  if (kind === "running") return;
   timer = setTimeout(() => ($("toast").hidden = true), 4500);
 }
 async function api(op, job) {
@@ -62,10 +64,15 @@ async function api(op, job) {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Session": token },
     body: JSON.stringify({ op, job }),
-    signal: AbortSignal.timeout(op === "check" ? 40000 : 22000),
+    signal: AbortSignal.timeout(
+      op === "move" ? 150000 : op === "check" ? 40000 : 22000,
+    ),
   });
   const result = await r.json();
-  if (!r.ok) throw Error(result.error || "请求未确认");
+  if (!r.ok)
+    throw Object.assign(Error(result.error || "请求未确认"), {
+      rejected: r.status === 409,
+    });
   return result;
 }
 function confirmJob(title, msg, fn) {
@@ -91,8 +98,16 @@ function move(kind, text, value, joint) {
       pending = true;
       render();
       try {
-        await api("move", job);
-        toast("已提交，执行结果见操作记录");
+        toast("执行中…", "running");
+        const result = await api("move", job);
+        toast(result.message || "执行结果未确认", result.status || "unknown");
+      } catch (e) {
+        toast(
+          e.rejected
+            ? "执行失败 · " + e.message
+            : "执行结果未确认，请检查连接和设备位置",
+          e.rejected ? "failed" : "unknown",
+        );
       } finally {
         pending = false;
       }
@@ -100,13 +115,11 @@ function move(kind, text, value, joint) {
   );
 }
 $("set").onclick = () => {
-  if (!$("target").value || !$("target").reportValidity()) return;
+  if (!$("target").reportValidity()) return;
   const v = Number($("target").value);
   move("grip", "夹爪目标 " + v + " rad", v);
 };
-$("close").onclick = () => move("grip", "夹爪闭合至 0 rad", 0);
-$("open").onclick = () => move("full-open", "夹爪全开至 1.526 rad");
-$("lift").onclick = () => move("first-lift", "向上移动 5 mm");
+$("zero").onclick = () => move("zero", "J1–J6 回到 0°，另一臂和夹爪保持不变");
 $("claim").onclick = async () => {
   if (token) {
     await stop("release");
@@ -121,6 +134,7 @@ $("claim").onclick = async () => {
   );
 };
 async function stop(op) {
+  $("diagnosis").close();
   $("dialog").close();
   try {
     await api(op);
@@ -136,6 +150,7 @@ $("stop").onclick = () => stop("stop");
 $("estop").onclick = $("dialogStop").onclick = () => stop("estop");
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.repeat) {
+    if ($("diagnosis").open && !state.busy && !pending) return;
     e.preventDefault();
     stop("stop");
   }
@@ -156,19 +171,129 @@ setInterval(async () => {
     }
   }
 }, 1000);
-$("check").onclick = async () => {
-  const b = $("check"),
-    label = b.textContent;
-  b.disabled = true;
-  b.textContent = "预检中…";
+const diag = $("diagnosis"),
+  report = $("report");
+$("diagClose").onclick = () => diag.close();
+$("diagStop").onclick = () => stop("stop");
+$("diagEStop").onclick = () => stop("estop");
+function showReport(r) {
+  report.replaceChildren();
+  function add(tag, text, cls = "") {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    report.append(el);
+    return el;
+  }
+  function row(label, value) {
+    const line = add("div", "", "diagRow");
+    for (const text of [label, value]) {
+      const span = document.createElement("span");
+      span.textContent = text;
+      line.append(span);
+    }
+  }
+  const labels = {
+    left_arm: "左臂",
+    right_arm: "右臂",
+    left_gripper: "左夹爪",
+    right_gripper: "右夹爪",
+    front: "正面",
+    left: "左腕",
+    right: "右腕",
+    depth: "深度",
+    left_arm_joint: "左臂关节",
+    right_arm_joint: "右臂关节",
+    safety: "安全控制器",
+  };
+  const level = r.issues.length ? "warn" : r.notices.length ? "info" : "ok";
+  add(
+    "strong",
+    (r.issues.length ? r.issues.length + " 项待核查" : "未发现阻塞项") +
+      " · " +
+      r.notices.length +
+      " 条提示",
+    "summary " + level,
+  );
+  add("p", r.sampled + " · 只读采样 · " + r.version, "sub");
+  for (const [items, cls] of [
+    [r.issues, "warn"],
+    [r.notices, "info"],
+  ]) {
+    for (const item of items)
+      add(
+        "p",
+        item.replace(/^[a-z_]+/, (key) => labels[key] || key),
+        cls,
+      );
+  }
+  const codes = (v) =>
+    Array.isArray(v) && v.length === 0 ? "无" : (JSON.stringify(v) ?? "未知");
+  add("h3", "运行与安全");
+  row("工作模式", r.mode + " · 左臂 " + r.states[0] + " / 右臂 " + r.states[1]);
+  row("控制权", r.occupied ? "已占用" : "空闲");
+  row("运动开关", r.enabled ? "已开启" : "已关闭");
+  row("急停", r.estop === false ? "未触发" : r.estop ? "已触发" : "未知");
+  row("全局告警", codes(r.faults));
+  row("活动错误码", codes(r.active_errors));
+  row(
+    "MoveIt 当前姿态",
+    r.service === true
+      ? "检查通过"
+      : r.service === false
+        ? "未通过"
+        : "服务不可用",
+  );
+  add("h3", "双臂与夹爪");
+  for (const side of ["left", "right"]) {
+    const [q, g] = r.arms[side],
+      label = side === "left" ? "左" : "右";
+    row(
+      label + "臂 J1–J6",
+      q.map((x) => ((x * 180) / Math.PI).toFixed(2) + "°").join("  "),
+    );
+    row(label + "夹爪", g.toFixed(5) + " rad");
+  }
+  if (r.spacing_mm != null) row("基座间距", r.spacing_mm.toFixed(1) + " mm");
+  if (r.tool_xyz)
+    row(
+      "工具偏移 XYZ",
+      r.tool_xyz.map((x) => (x * 1000).toFixed(2)).join(" / ") + " mm",
+    );
+  add("h3", "相机反馈");
+  for (const k of ["front", "left", "right", "depth"])
+    row(labels[k], r.frames.includes(k) ? "已收到新帧" : "未收到新帧");
+  add("h3", "电机与组件");
+  for (const k of ["left_arm", "right_arm", "left_gripper", "right_gripper"]) {
+    const m = r.motors[k],
+      u = r.units[k];
+    row(
+      labels[k],
+      "SDK " +
+        (r.components[k] ?? "未知") +
+        " · " +
+        (m ? "电机级别 " + m[0] + "，错误码 " + m[1].join("/") : "无电机反馈") +
+        " · " +
+        (u ? "单元状态 " + u[0] + "，错误数 " + u[1] : "无单元反馈"),
+    );
+  }
+  add("h3", "控制器");
+  for (const [k, v] of Object.entries(r.controllers))
+    row(labels[k] || k, v ?? "未发现");
+  add("p", "检查结果仅代表采样时刻，无法判断人员或临时障碍物的位置。", "sub");
+}
+$("check").onclick = $("retry").onclick = async () => {
+  if (!diag.open) diag.showModal();
+  if ($("retry").disabled) return;
+  $("retry").disabled = true;
+  report.textContent = "正在读取设备、关节和相机反馈…";
+  report.scrollTop = 0;
   try {
-    await api("check");
-    toast("预检完成，请查看操作记录");
+    showReport(await api("check"));
   } catch (e) {
-    toast(e.message);
+    report.textContent = "诊断未完成 · " + e.message;
   } finally {
-    b.disabled = false;
-    b.textContent = label;
+    $("retry").disabled = false;
   }
 };
 async function fullscreen(el) {
@@ -194,10 +319,12 @@ $("snap").onclick = () => {
   a.click();
 };
 $("left").onclick = () => {
+  if (side !== 0) $("target").value = "";
   side = 0;
   render();
 };
 $("right").onclick = () => {
+  if (side !== 1) $("target").value = "";
   side = 1;
   render();
 };
@@ -226,7 +353,8 @@ function render() {
       : "开启控制";
   $("claim").disabled =
     !mine && !!(state.claimed || state.reason || !connected);
-  $("mode").textContent = state.busy ? "执行中" : mine ? "已解锁" : "只读";
+  $("mode").textContent =
+    state.busy || pending ? "执行中" : mine ? "已解锁" : "只读";
   $("count").textContent = (state.cams || []).filter(Boolean).length + " / 3";
   $("snap").disabled = !state.cams?.[focusCam];
   $("expand").disabled = !!state.busy || mine || !state.cams?.[focusCam];
@@ -236,7 +364,7 @@ function render() {
   });
   $("left").classList.toggle("on", !side);
   $("right").classList.toggle("on", !!side);
-  $("trials").style.display = side ? "flex" : "none";
+  $("zero").textContent = side ? "右臂回零" : "左臂回零";
   $("tcp").innerHTML = ["X", "Y", "Z"]
     .map(
       (k, i) =>
@@ -266,7 +394,7 @@ function render() {
     );
   $("hint").textContent = state.busy
     ? "动作执行中 · Esc 请求停止"
-    : state.reason || "常规开度 0–0.31 rad · 百分比按电机角度估算";
+    : state.reason || "0 rad 闭合 · 百分比按电机角度估算";
   const log = state.history?.join("\n") || "暂无操作";
   if ($("history").textContent !== log) $("history").textContent = log;
   cameras.forEach((v, i) => {

@@ -18,7 +18,7 @@ ROOT = Path(os.environ["QUANTA_CONTROL"]).resolve()
 sys.path.insert(0, str(ROOT))
 from box import fk
 from settings import profile
-from desktop_preflight import blockers
+from desktop_preflight import blockers, notices
 from bridge import plan_for
 
 cfg = profile(name="desktop")
@@ -148,12 +148,28 @@ def watchdog():
         time.sleep(0.15)
 
 
+def outcome(rc, output, cancelled):
+    lines = output.splitlines()
+    if rc == 0 and "WEB_ACTION_COMPLETE" in lines:
+        return "success", "执行成功"
+    if cancelled:
+        return "unknown", "已请求停止，最终位置未确认"
+    if rc in (0, 255) or rc < 0 or not lines:
+        return "unknown", "执行结果未确认，未收到设备完成反馈"
+    detail = lines[-1].removeprefix("RuntimeError: ")[:140]
+    if "CalledProcessError" in detail:
+        detail = "机器人端检查未通过，请运行设备诊断"
+    if "超时" in detail or "未收到完成反馈" in detail:
+        return "unknown", "执行结果未确认 · " + detail
+    return "failed", "执行失败 · " + detail
+
+
 def action(job, cancel):
     global active
     p = None
     try:
         if cancel.is_set():
-            return
+            return "unknown", "控制已取消"
         p = subprocess.Popen(
             command("action", json.dumps(job, allow_nan=False)),
             stdin=subprocess.PIPE,
@@ -169,17 +185,14 @@ def action(job, cancel):
         p.stdin.close()
         output = p.stdout.read().decode(errors="replace").strip()
         rc = p.wait()
-        if cancel.is_set():
-            note("已发送停止请求，请核对关节反馈")
-        elif rc:
-            note("执行未完成 · " + (output.splitlines() or ["SSH 连接异常"])[-1][:180])
-        else:
-            note("执行完成 · 请核对实际位置")
-    except Exception as e:
-        note("执行异常 · " + str(e))
+        return outcome(rc, output, cancel.is_set())
+    except Exception:
+        return "unknown", "执行结果未确认，请检查连接和实际位置"
     finally:
         if p and p.poll() is None:
             p.terminate()
+        if p:
+            p.stdout.close()
         with lock:
             active = None
 
@@ -188,16 +201,62 @@ def dispatch(body, token):
     global lease, until, active
     op = body["op"]
     if op == "check":
-        raw = subprocess.check_output(
-            ssh
-            + [
-                "cd ~/quanta-codex-control && .venv/bin/python desktop_preflight.py --robot"
-            ],
-            timeout=35,
-        )
-        issues = blockers(cfg, json.loads(raw))
-        note("工位预检 · " + ("，".join(issues) or "通过，需另核对现场障碍"))
-        return {}
+        try:
+            raw = subprocess.check_output(
+                ssh
+                + [
+                    "cd ~/quanta-codex-control && .venv/bin/python desktop_preflight.py --robot"
+                ],
+                timeout=35,
+                stderr=subprocess.PIPE,
+            )
+            r = json.loads(raw)
+            fields = (
+                "version",
+                "mode",
+                "occupied",
+                "states",
+                "enabled",
+                "estop",
+                "faults",
+                "active_errors",
+                "arms",
+                "motors",
+                "units",
+                "components",
+                "spacing_mm",
+                "service",
+                "tool_xyz",
+            )
+            tips = notices(r)
+            for side in ("left", "right"):
+                limit = r.get("limits", {}).get(side + "_arm_gripper")
+                gap = r["arms"][side][1]
+                if limit and not limit[0] <= gap <= limit[1]:
+                    tips.append(
+                        f"{side}_gripper 反馈 {gap:.5f} rad 超出模型范围 {limit[0]}–{limit[1]} rad"
+                    )
+            return dict(
+                sampled=time.strftime("%Y-%m-%d %H:%M:%S"),
+                issues=blockers(cfg, r),
+                notices=tips,
+                frames=list(r["frames"]),
+                controllers={
+                    key: r["controllers"].get(name)
+                    for key, name in cfg["controllers"].items()
+                },
+                **{key: r.get(key) for key in fields},
+            )
+        except subprocess.TimeoutExpired:
+            raise ValueError("诊断超时，请检查机器人连接后重试") from None
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(
+                "SSH 连接失败，请检查网络和设备地址"
+                if exc.returncode == 255
+                else "机器人未完成诊断，请检查 SDK 和 ROS 服务"
+            ) from None
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("诊断数据不完整或格式异常，请重新检测") from None
     if op in ("estop", "stop"):
         with lock:
             release()
@@ -229,18 +288,23 @@ def dispatch(body, token):
             q = list(recent(3)[:12])
             plan_for(cfg, q, job)
             job.update(start=q)
-            active = threading.Event()
+            cancel = active = threading.Event()
             note(
                 ("左臂" if job["side"] == "left" else "右臂")
                 + " · "
-                + job["kind"]
+                + ("关节回零" if job["kind"] == "zero" else job["kind"])
                 + " "
                 + str(job.get("value", ""))
             )
-            threading.Thread(target=action, args=(job, active), daemon=True).start()
+
         else:
             raise ValueError("未知请求")
-        return {}
+    if op == "move":
+        # Wait in this HTTP worker, leaving the lock free for stop and lease renewals.
+        status, message = action(job, cancel)
+        note(message)
+        return dict(status=status, message=message)
+    return {}
 
 
 class Web(BaseHTTPRequestHandler):
@@ -326,7 +390,6 @@ class Web(BaseHTTPRequestHandler):
                 if isinstance(e, ValueError)
                 else "请求未确认，请检查连接和现场状态"
             )
-            note(msg)
             return self.reply(dict(error=msg), code=409)
         self.reply(result)
 
