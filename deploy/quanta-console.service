@@ -1,0 +1,17 @@
+[Unit]
+Description=Quanta X1 Pro Local Web Control Console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/xr/tangyang/quanta-console
+ExecStart=/bin/bash /home/xr/tangyang/quanta-console/run.sh --profile wheeled
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=12
+KillSignal=SIGINT
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

@@ -17,7 +17,9 @@ wheels/
 /evidence/
 /joint-verification-report.json
 
-# Robot-specific desktop calibration
-desktop/runtime/config/*.local.*
-desktop/runtime/logs/
-desktop/runtime/runs/
+# Per-device configuration and build caches
+/config/local/
+*.local.json
+*.local.urdf
+.ruff_cache/
+.DS_Store

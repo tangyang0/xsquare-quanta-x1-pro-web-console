@@ -1,4 +1,0 @@
-numpy>=2,<3
-grpcio>=1.60,<2
-protobuf>=5,<7
-scipy>=1.14,<2

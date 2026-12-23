@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-exec "$PWD/env/bin/python" -m uvicorn server:app --host 0.0.0.0 --port "${CONSOLE_PORT:-8088}" --workers 1 --timeout-graceful-shutdown 5 --no-access-log
+# The existing wheeled systemd unit invokes run.sh without arguments.
+if (( $# == 0 )); then set -- --profile wheeled; fi
+python=.venv/bin/python
+if [[ ! -x "$python" ]]; then python=env/bin/python; fi
+exec "$python" -u -m src "$@"
