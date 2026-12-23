@@ -45,4 +45,4 @@ systemctl --user status xsquare-desktop.service xsquare-workcell.service
 
 滑块两端显示当前设备配置中的规划范围，按 0.1° 步长向内取整。设备诊断中对比运行 URDF 限位。J1 标称角度约 ±160°，该范围不能保证每种姿态下都可达。左右臂向内转动时方向相反。
 
-主相机支架来自 [FX001 原厂装配](https://github.com/X-Square-Robot/sdk_robot/tree/fb48e143f78251ffc7fff12bd727f7e31b21ef38/urdf/desktop/slave)。按 slave_base_link.STL、camera_base_Link.STL、camera_link.STL 及固定变换提取外包框，在装配系内建模底脚、立柱、相机与安装座。立柱标称中心 X 约 30 mm，Y 为 0，截面约 30 × 30 mm。保留 15 mm 的活动连杆检查余量。若支架或线缆布置不同，需要在设备现场配置中补充障碍。网页控制台使用独立碰撞服务，其他控制程序不会自动获得该模型更新。
+碰撞检查仅覆盖机器人模型和设备现场配置中的障碍物，不自动包含主相机支架。请另行核对 J1 内转路径与支架的间隙。

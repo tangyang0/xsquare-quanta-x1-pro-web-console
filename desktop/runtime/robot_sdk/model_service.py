@@ -13,15 +13,6 @@ from xml.etree import ElementTree as ET
 import numpy as np
 
 
-# FX001 slave assembly fb48e143, slave_base_link frame, metres.
-# Outward rounded world AABBs for the foot, central post and camera assembly.
-CAMERA_SUPPORT = {
-    "fx001_camera_foot": [[0.0, 0.0, 0.090], [0.104, 0.094, 0.140]],
-    "fx001_camera_post": [[0.030, 0.0, 0.297], [0.034, 0.034, 0.536]],
-    "fx001_camera_head": [[0.052, -0.008, 0.559], [0.084, 0.094, 0.042]],
-}
-
-
 def distinct_boxes(boxes):
     """Keep the same occupied volume, omitting solids already inside another."""
     kept = {}
@@ -72,13 +63,10 @@ class Model:
         self.finger_boxes = {}
         self.finger_vertices = {}
         self.feedback = None
-        if CAMERA_SUPPORT.keys() & workcell["boxes"].keys():
-            raise ValueError("Duplicate camera obstacle name")
-        obstacles = {**workcell["boxes"], **CAMERA_SUPPORT}
-        raw = np.array(list(obstacles.values()), float)
+        raw = np.array(list(workcell["boxes"].values()), float)
         if not np.isfinite(raw).all() or np.any(raw[:, 1] <= 0):
             raise ValueError("Invalid workcell obstacle")
-        boxes = distinct_boxes(obstacles)
+        boxes = distinct_boxes(workcell["boxes"])
         self.obstacles = np.asarray(list(boxes.values()), float)
         # Use a second, conservative envelope from every slave-arm visual STL.
         # Includes the camera and wrist meshes omitted in the factory collision model.
