@@ -101,7 +101,7 @@ class Desktop(unittest.TestCase):
         for idx, side in enumerate(("left", "right")):
             plan = plan_for(web.cfg, Q, dict(kind="zero", side=side))
             self.assertEqual(plan["arm"], idx)
-            self.assertEqual(plan["parts"], [["joint_zero", [[0.005, [0.0] * 6]]]])
+            self.assertEqual(plan["parts"], [["joint_zero", [[0.03, [0.0] * 6]]]])
             curve = path(
                 np.array(Q[6 * idx : 6 * idx + 6]),
                 plan["parts"][0][1],
@@ -169,10 +169,19 @@ class Desktop(unittest.TestCase):
             web.dispatch(dict(op="claim"), None)
             web.manage_standby()
             dummy.stdin.write.assert_not_called()
-            web.retained = True
+            with self.assertRaises(ValueError):
+                web.dispatch(dict(op="move"), web.lease)
+            dummy.stdout.readline.side_effect = [b"PRIMED\n", b"ACQUIRED\n"]
+            with patch("web.select.select", return_value=([dummy.stdout], [], [])):
+                web.manage_standby()
+                dummy.stdin.write.assert_called_once_with(b'{"op":"claim"}\n')
+                self.assertFalse(web.retained)
+                web.manage_standby()
+                self.assertTrue(web.retained)
             web.last_prep = web.clock() - 26
             web.manage_standby()
             self.assertFalse(web.retained)
+            self.assertIsNone(web.lease)
             web.release()
 
     def test_result(self):
@@ -231,7 +240,7 @@ for i in range(3):
         break
     p=json.loads(input())
     assert p['arm']==i and p['token']==str(i)*24 and p['start']==q
-    assert p['parts']==[['joint_zero',[[.005,[0.]*6]]]]
+    assert p['parts']==[['joint_zero',[[.03,[0.]*6]]]]
     q[i*6:i*6+6]=[0.]*6
     print('2 end web_zero',flush=True)
 """

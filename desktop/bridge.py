@@ -33,7 +33,7 @@ def plan_for(c, q, job):
             name="web_zero",
             start=q,
             arm=idx,
-            parts=[["joint_zero", [[0.005, [0.0] * 6]]]],
+            parts=[["joint_zero", [[0.03, [0.0] * 6]]]],
         )
     elif kind in ("step", "angle"):
         j, deg = job["joint"], job["value"]
@@ -129,14 +129,11 @@ def run_action(c, job=None):
             else:
                 raise RuntimeError("只读初始化超时")
             print("PRIMED", flush=True)
-            job = next_job(260)
-            if not job:
+            # The browser claim, never a motion request, starts ownership.
+            if next_job(15) != {"op": "claim"}:
                 return
-            jobs = sequence(job)
-            for stage in jobs:
-                plan_for(c, job["start"], stage)
             if not select.select([0], [], [], 2)[0] or not os.read(0, 4096):
-                raise RuntimeError("已取消")
+                return
             p.stdin.write(b"activate\n")
             alive = time.monotonic()
             deadline = alive + 100
@@ -171,6 +168,7 @@ def run_action(c, job=None):
                     raise RuntimeError(last)
                 if (
                     not sent
+                    and jobs
                     and max(abs(a - b) for a, b in zip(q, job["start"], strict=True))
                     > 0.008
                 ):
@@ -179,7 +177,7 @@ def run_action(c, job=None):
                     if max(abs(v) for v in q[: 6 if jobs else 12]) > 0.032:
                         raise RuntimeError("未确认关节回零")
                 if not jobs and warm:
-                    print("WEB_ACTION_COMPLETE", flush=True)
+                    print("WEB_ACTION_COMPLETE" if sent else "ACQUIRED", flush=True)
                     job = next_job(35)
                     if not job:
                         p.stdin.write(b"exit\n")

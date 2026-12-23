@@ -170,7 +170,7 @@ $("claim").onclick = async () => {
     else {
       state.mine = true;
       render();
-      toast("已开启网页控制");
+      toast("正在申请控制权…");
     }
   } catch (e) {
     toast(e.message);
@@ -208,7 +208,7 @@ setInterval(async () => {
       await api("ping");
     } catch (e) {
       token = "";
-      toast("控制连接中断");
+      toast("控制已释放，请重新开启控制");
     } finally {
       waiting = false;
     }
@@ -395,7 +395,9 @@ function render() {
       (s.busy ? "控制权占用" : s.mode === "idle" ? "空闲" : s.mode)
     : "等待设备反馈";
   $("claim").textContent = mine
-    ? "退出控制"
+    ? state.retained || state.busy
+      ? "退出控制"
+      : "取消申请"
     : state.claimed
       ? "控制中"
       : "开启控制";
@@ -407,9 +409,7 @@ function render() {
       : mine
         ? state.retained
           ? "已接管"
-          : state.primed
-            ? "已就绪"
-            : "准备中"
+          : "申请控制权"
         : "只读";
   $("count").textContent = (state.cams || []).filter(Boolean).length + " / 3";
   $("snap").disabled = !state.cams?.[focusCam];
@@ -461,13 +461,21 @@ function render() {
     .forEach(
       (b) =>
         (b.disabled =
-          !mine || !!state.reason || state.busy || pending || !connected),
+          !mine ||
+          !state.retained ||
+          !!state.reason ||
+          state.busy ||
+          pending ||
+          !connected),
     );
   if (pending && state.phase && $("toast").className === "running")
     $("toast").textContent = state.phase + "…";
-  $("hint").textContent = state.busy
-    ? (state.phase || "执行中") + " · Esc 请求停止"
-    : state.reason || "0 闭合 · 1 全开 · 点击设定后确认";
+  $("hint").textContent =
+    mine && !state.retained && !state.busy
+      ? "正在申请控制权，可随时取消"
+      : state.busy
+        ? (state.phase || "执行中") + " · Esc 请求停止"
+        : state.reason || "0 闭合 · 1 全开 · 点击设定后确认";
   const log = state.history?.join("\n") || "暂无操作";
   if ($("history").textContent !== log) $("history").textContent = log;
   cameras.forEach((v, i) => {
@@ -480,7 +488,16 @@ async function update() {
       headers: { "X-Session": token },
       signal: AbortSignal.timeout(1800),
     });
-    state = await r.json();
+    const next = await r.json();
+    if (
+      next.mine &&
+      next.retained &&
+      !state.retained &&
+      !state.busy &&
+      !pending
+    )
+      toast("已接管双臂");
+    state = next;
   } catch {
     state = { reason: "本地服务连接中断" };
     token = "";

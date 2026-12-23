@@ -74,24 +74,36 @@ def discard(proc):
 
 
 def manage_standby():
-    global warm, primed, last_prep, retained
-    if active:
+    global warm, primed, last_prep, retained, phase
+    if active or not lease:
         return
-    if warm and (
-        not lease
-        or warm.poll() is not None
-        or clock() - last_prep > (25 if retained else 220)
-    ):
-        threading.Thread(target=discard, args=(warm,), daemon=True).start()
-        warm = None
-        primed = retained = False
-    if retained and warm:
-        warm.stdin.write(b".")
-    if lease and not warm and clock() - last_prep > 2:
-        last_prep = clock()
+    if warm is None:
+        if phase != "申请控制权":
+            release("会话已结束，请重新开启控制")
+            return
         warm = launch()
-    if warm and not primed and select.select([warm.stdout], [], [], 0)[0]:
-        primed = warm.stdout.readline().strip() == b"PRIMED"
+        last_prep = clock()
+
+    if warm.poll() is not None:
+        release("控制连接已断开" if retained else "申请控制权失败")
+        return
+    if clock() - last_prep > (25 if retained else 30):
+        release("空闲 25 秒" if retained else "申请控制权超时")
+        return
+    if primed:
+        warm.stdin.write(b".")
+    if not retained and select.select([warm.stdout], [], [], 0)[0]:
+        line = warm.stdout.readline().strip()
+        if line == b"PRIMED" and not primed:
+            warm.stdin.write(b'{"op":"claim"}\n')
+            primed = True
+        elif line == b"ACQUIRED" and primed:
+            primed = retained = True
+            phase = ""
+            last_prep = clock()
+            note("已接管 · 空闲 25 秒释放")
+        elif not line:
+            release("申请控制权失败")
 
 
 def note(msg):
@@ -173,7 +185,8 @@ def allowed():
 
 
 def release(reason="手动退出"):
-    global lease, until, warm, primed, retained
+    global lease, until, warm, primed, retained, phase
+    phase = ""
     if warm:
         threading.Thread(target=discard, args=(warm,), daemon=True).start()
         warm = None
@@ -210,6 +223,7 @@ def watchdog():
                 manage_standby()
             except OSError as exc:
                 print("standby", exc)
+                release("申请或保持控制权失败")
         time.sleep(0.15)
 
 
@@ -261,24 +275,19 @@ def action(job, cancel):
     started = clock()
     try:
         with lock:
-            p = warm or launch()
-            ready = primed
-            reuse = retained
-            retained = False
+            if cancel.is_set() or not retained or not warm or warm.poll() is not None:
+                return "failed", "控制会话不可用，请重新开启控制"
+            p = warm
             warm = None
-            primed = False
+            primed = retained = False
+            phase = "更新反馈"
+            p.stdin.write((json.dumps(job, allow_nan=False) + "\n").encode())
         output = []
-        sent = False
-        beat = 0
+        beat = clock()
         while True:
             if cancel.is_set() and not p.stdin.closed:
                 p.stdin.close()
-            if ready and not sent and not cancel.is_set():
-                phase = "更新反馈" if reuse else "申请控制权"
-                p.stdin.write((json.dumps(job, allow_nan=False) + "\n").encode())
-                sent = True
-                beat = clock()
-            if sent and not p.stdin.closed and clock() - beat >= 0.2:
+            if not p.stdin.closed and clock() - beat >= 0.2:
                 try:
                     p.stdin.write(b".")
                 except BrokenPipeError:
@@ -299,9 +308,7 @@ def action(job, cancel):
                         output.append(line)
                         break
                 continue
-            if line == "PRIMED":
-                ready = True
-            elif line == "CHECK":
+            if line == "CHECK":
                 phase = "检查路径"
             elif line == "MOVING":
                 phase = "运动中"
@@ -331,6 +338,8 @@ def action(job, cancel):
         with lock:
             active = None
             phase = ""
+            if lease and not retained:
+                release("控制会话已结束")
 
 
 def dispatch(body, token):
@@ -428,7 +437,8 @@ def dispatch(body, token):
                 raise ValueError(allowed() or "另一页面正在控制")
             lease = secrets.token_hex(24)
             until = clock() + 5
-            note("网页已解锁 · 首次动作接管，空闲 25 秒释放")
+            phase = "申请控制权"
+            note("正在申请控制权")
             return dict(token=lease)
         if not lease or token != lease or clock() > until:
             raise ValueError("网页控制已失效")
@@ -437,6 +447,8 @@ def dispatch(body, token):
         elif op in ("release", "hidden"):
             release("页面转入后台" if op == "hidden" else "手动退出")
         elif op == "move":
+            if not retained or not warm or clock() - last_prep >= 25:
+                raise ValueError("请等待接管完成或重新开启控制")
             if active or allowed():
                 raise ValueError(allowed() or "正在执行")
             job = body["job"]
