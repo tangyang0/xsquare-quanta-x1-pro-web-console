@@ -156,23 +156,21 @@ setInterval(async () => {
     }
   }
 }, 1000);
-for (const id of ["scale", "check"]) {
-  $(id).onclick = async () => {
-    const b = $(id),
-      label = b.textContent;
-    b.disabled = true;
-    b.textContent = id === "check" ? "预检中…" : "采样中…";
-    try {
-      await api(id);
-      toast("已完成，请查看" + (id === "check" ? "操作记录" : "秤读数"));
-    } catch (e) {
-      toast(e.message);
-    } finally {
-      b.disabled = false;
-      b.textContent = label;
-    }
-  };
-}
+$("check").onclick = async () => {
+  const b = $("check"),
+    label = b.textContent;
+  b.disabled = true;
+  b.textContent = "预检中…";
+  try {
+    await api("check");
+    toast("预检完成，请查看操作记录");
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    b.disabled = false;
+    b.textContent = label;
+  }
+};
 async function fullscreen(el) {
   try {
     if (document.fullscreenElement === el) await document.exitFullscreen();
@@ -271,15 +269,6 @@ function render() {
     : state.reason || "常规开度 0–0.31 rad · 百分比按电机角度估算";
   const log = state.history?.join("\n") || "暂无操作";
   if ($("history").textContent !== log) $("history").textContent = log;
-  if (!state.scale) {
-    $("weight").textContent = "— g";
-    $("scaleTime").textContent = "24 帧采样 · 请保持秤屏点亮、位置固定";
-  } else {
-    const m = state.scale.match(/估读 ([-\d.]+) g/);
-    $("weight").textContent = m ? m[1] + " g" : "读数未确认";
-    $("scaleTime").textContent =
-      state.scale.slice(0, 8) + " 采样 · 两位小数估读，需核对单位与符号";
-  }
   cameras.forEach((v, i) => {
     if (!state.cams?.[i]) v.classList.add("offline");
   });

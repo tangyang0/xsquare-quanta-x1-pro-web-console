@@ -42,7 +42,6 @@ latest = {}
 lease = None
 until = 0
 active = None
-scale = None
 viewed = 0
 
 
@@ -186,23 +185,8 @@ def action(job, cancel):
 
 
 def dispatch(body, token):
-    global lease, until, active, scale
+    global lease, until, active
     op = body["op"]
-    if op == "scale":
-        scale = None
-        try:
-            result = subprocess.check_output(
-                [sys.executable, "desktop_scale.py"],
-                cwd=ROOT,
-                timeout=20,
-                text=True,
-                stderr=subprocess.PIPE,
-            )
-        except subprocess.SubprocessError:
-            raise ValueError("读数未确认，请检查秤屏、位置和单位") from None
-        scale = time.strftime("%H:%M:%S") + "  " + result.strip()
-        note("完成秤读数采样")
-        return {}
     if op == "check":
         raw = subprocess.check_output(
             ssh
@@ -309,7 +293,6 @@ class Web(BaseHTTPRequestHandler):
                         reason=allowed(),
                         cams=[recent(i) is not None for i in range(3)],
                         history=list(history),
-                        scale=scale,
                         busy=active is not None,
                         claimed=bool(lease),
                         mine=lease is not None
