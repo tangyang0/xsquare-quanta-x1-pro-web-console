@@ -1,0 +1,201 @@
+"""Executed over SSH in the existing desktop control checkout. No installed daemon."""
+
+import json
+import math
+import os
+import select
+import socket
+import subprocess
+import sys
+import time
+
+
+def plan_for(c, q, job):
+    from client import grip
+    from desktop_trial import trial_plan
+    from planning import validate
+
+    side = job["side"]
+    kind = job["kind"]
+    if side not in ("left", "right"):
+        raise ValueError("请选择机械臂")
+    idx = int(side == "right")
+    if kind in ("full-open", "first-lift") and idx:
+        plan = trial_plan(c, q, kind)
+    elif (
+        kind == "grip"
+        and type(job["value"]) in (float, int)
+        and 0 <= job["value"] <= 0.31
+    ):
+        plan = grip(c, q, side, job["value"])
+    elif kind == "step":
+        j, deg = job["joint"], job["value"]
+        if (
+            type(j) is not int
+            or not 1 <= j <= 6
+            or deg not in (-1, -0.5, -0.1, 0.1, 0.5, 1)
+            or type(deg) is bool
+        ):
+            raise ValueError("无效步长")
+        a = c["arms"][side]
+        target = list(q[6 * idx : 6 * idx + 6])
+        target[j - 1] += math.radians(deg)
+        if not a["lower"][j - 1] <= target[j - 1] <= a["upper"][j - 1]:
+            raise ValueError("目标超出关节限位")
+        plan = dict(
+            profile="desktop",
+            name="web_step",
+            start=q,
+            arm=idx,
+            parts=[["step", [[0.005, target]]]],
+        )
+    else:
+        raise ValueError("不支持此操作")
+    validate(plan, c)
+    return plan
+
+
+def run_action(c, job):
+    from client import parse_ready, encode
+
+    # A pipe on the robot propagates lost browser/SSH keepalives to server.py.
+    p = subprocess.Popen(
+        [sys.executable, "-u", "server.py", "--live", "desktop"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        bufsize=0,
+    )
+    deadline = time.monotonic() + 70
+    alive = time.monotonic()
+    sent = done = False
+    last = "未收到完成反馈"
+    try:
+        while time.monotonic() < deadline:
+            events = select.select([0, p.stdout], [], [], 0.2)[0]
+            if 0 in events:
+                if not os.read(0, 4096):
+                    raise RuntimeError("已请求停止")
+                alive = time.monotonic()
+            if time.monotonic() - alive > 2:
+                raise RuntimeError("控制连接超时")
+            if p.stdout not in events:
+                continue
+            line = p.stdout.readline().decode(errors="replace").strip()
+            if not line and p.poll() is not None:
+                if p.returncode == 0 and done:
+                    return
+                raise RuntimeError(last)
+            if not line:
+                continue
+            fields = line.split()
+            if len(fields) > 1 and fields[1] == "ready":
+                if sent:
+                    if not done:
+                        raise RuntimeError(last)
+                    p.stdin.write(b"exit\n")
+                else:
+                    q, _ = parse_ready(line)
+                    if (
+                        max(abs(a - b) for a, b in zip(q, job["start"], strict=True))
+                        > 0.008
+                    ):
+                        raise RuntimeError("起点已变，请重新确认")
+                    plan = plan_for(c, q, job)
+                    p.stdin.write((encode(plan, line) + "\n").encode())
+                    sent = True
+            elif (
+                len(fields) > 2
+                and fields[1] == "end"
+                and sent
+                and fields[2] == plan["name"]
+            ):
+                done = True
+            else:
+                last = line[:180]
+        raise RuntimeError("动作超时")
+    finally:
+        p.stdin.close()
+        if p.poll() is None:
+            p.terminate()
+            p.wait(timeout=55)
+
+
+def main():
+    from settings import profile, verify_model
+    from robot_sdk.quanta_sdk import SDK
+    from contextlib import closing
+
+    c = profile(name="desktop")
+    op = sys.argv[1]
+    if socket.gethostname() != c["hostname"] or not c.get("desktop_workcell"):
+        raise RuntimeError("工位不匹配")
+    with closing(SDK()) as sdk:
+        verify_model(sdk, c)
+        info = sdk.call("System", "GetStaticInfo", "xr.sdk.RobotStaticInfo")
+        if info.device_sn != c["device_sn"] or info.device_sn != sys.argv[2]:
+            raise RuntimeError("设备序列号不匹配")
+        if op == "estop":
+            sdk.execute(
+                "RobotControl", "EmergencyStop", sdk.message("google.protobuf.Empty")
+            )
+            return
+        if op == "status":
+            while True:
+                r = json.loads(
+                    sdk.call(
+                        "RobotStatus",
+                        "GetRobotStatus",
+                        "xr.sdk.GetRobotStatusReply",
+                        sdk.message("xr.sdk.GetRobotStatusRequest"),
+                    ).json
+                )
+                e, s = r["execution"], r["safety"]
+                print(
+                    json.dumps(
+                        dict(
+                            mode=e["operation_mode"],
+                            busy=bool(e["control_owner"]),
+                            arms=[e["arm_state_" + k] for k in ("left", "right")],
+                            estop=s["emergency_stop_active"],
+                            faults=s["fault_alerts"],
+                            enabled=c["motion_enabled"],
+                            version=info.software_version,
+                        )
+                    ),
+                    flush=True,
+                )
+                time.sleep(1)
+    if op == "video":
+        source = open("recording/subscribe.py").read()
+        # Keep the ROS timestamp checks; cap camera bandwidth on the SSH link.
+        marker = "stamp <= latest.get(index, 0)"
+        if marker not in source:
+            raise RuntimeError("Unknown camera reader version")
+        source = source.replace(marker, "stamp - latest.get(index, 0) < 110000000")
+        os.execvp(
+            "docker",
+            [
+                "docker",
+                "exec",
+                "-i",
+                c["containers"]["tools"],
+                "bash",
+                "-lc",
+                'source /opt/xr/bot/setup.bash >/dev/null && exec python3 -u -c "$@"',
+                "stream",
+                sys.argv[3] + "\n" + source,
+                "3600",
+                *[c["camera_topics"][k] for k in ("front", "left", "right")],
+            ],
+        )
+    elif op == "action":
+        job = json.loads(sys.argv[3])
+
+        if not select.select([0], [], [], 2)[0] or not os.read(0, 4096):
+            raise RuntimeError("控制已取消")
+        run_action(c, job)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,356 @@
+"""Single operator, loopback-only desktop console."""
+
+import collections
+import json
+import os
+import secrets
+import shlex
+import struct
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = Path(os.environ["QUANTA_CONTROL"]).resolve()
+sys.path.insert(0, str(ROOT))
+from box import fk
+from settings import profile
+from desktop_preflight import blockers
+from bridge import plan_for
+
+cfg = profile(name="desktop")
+
+host = cfg["ssh_alias"]
+ssh = [
+    "ssh",
+    "-T",
+    "-oBatchMode=yes",
+    "-oStrictHostKeyChecking=yes",
+    "-oConnectTimeout=5",
+    "-oServerAliveInterval=3",
+    "-oServerAliveCountMax=2",
+    host,
+]
+origin = "http://127.0.0.1:8090"
+clock = time.monotonic
+lock = threading.RLock()
+history = collections.deque(maxlen=40)
+latest = {}
+lease = None
+until = 0
+active = None
+scale = None
+viewed = 0
+
+
+def note(msg):
+    with lock:
+        history.appendleft(time.strftime("%H:%M:%S") + "  " + msg)
+    print(msg)
+
+
+def command(op, *args):
+    if op == "video":
+        args = ((HERE / "stream_guard.py").read_text(),)
+    return ssh + [
+        "cd ~/quanta-codex-control && OPENBLAS_NUM_THREADS=1 exec .venv/bin/python -u -c "
+        + shlex.join([(HERE / "bridge.py").read_text(), op, cfg["device_sn"], *args])
+    ]
+
+
+def read_loop(op):
+    while True:
+        if clock() - viewed > 12:
+            time.sleep(0.5)
+            continue
+        p = None
+        try:
+            p = subprocess.Popen(
+                command(op), stdout=subprocess.PIPE, stdin=subprocess.PIPE
+            )
+            beat = 0
+            while clock() - viewed < 12:
+                if op == "video" and clock() - beat > 1:
+                    p.stdin.write(b".")
+                    p.stdin.flush()
+                    beat = clock()
+                if op == "status":
+                    data = json.loads(p.stdout.readline())
+
+                    key = "status"
+                else:
+                    key, stamp, size = struct.unpack("!BQI", p.stdout.read(13))
+                    if key > 3 or size > 4000000:
+                        raise ValueError("帧格式错误")
+                    data = p.stdout.read(size)
+                    if len(data) != size:
+                        raise EOFError()
+                    if key == 3:
+                        data = struct.unpack("!14d", data)
+                latest[key] = (clock(), data)
+        except Exception as e:
+            print(op, str(e)[:150])
+            time.sleep(2)
+        finally:
+            if p:
+                p.stdin.close()
+                p.terminate()
+                p.wait()
+
+
+def recent(k):
+    t, d = latest.get(k, (-100, None))
+    return d if clock() - t < (3 if k == "status" else 1.5) else None
+
+
+def allowed():
+    s = recent("status")
+    if not s or any(recent(i) is None for i in range(4)):
+        return "等待实时反馈"
+
+    if (
+        s["estop"] is not False
+        or s["faults"]
+        or s["busy"]
+        or s["mode"] != "idle"
+        or s["arms"] != ["idle", "idle"]
+    ):
+        return "设备非空闲或有告警"
+    if not s["enabled"]:
+        return "机器人端未启用运动"
+    return ""
+
+
+def release():
+    global lease, until
+    if active:
+        active.set()
+    if lease:
+        note("已退出网页控制")
+    lease = None
+    until = 0
+
+
+def watchdog():
+    while True:
+        with lock:
+            status = recent("status")
+            if lease and (
+                clock() > until
+                or not status
+                or status.get("estop") is not False
+                or status.get("faults")
+                or any(recent(i) is None for i in range(4))
+            ):
+                release()
+        time.sleep(0.15)
+
+
+def action(job, cancel):
+    global active
+    p = None
+    try:
+        if cancel.is_set():
+            return
+        p = subprocess.Popen(
+            command("action", json.dumps(job, allow_nan=False)),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        while p.poll() is None and not cancel.wait(0.25):
+            try:
+                p.stdin.write(b".")
+                p.stdin.flush()
+            except BrokenPipeError:
+                break
+        p.stdin.close()
+        output = p.stdout.read().decode(errors="replace").strip()
+        rc = p.wait()
+        if cancel.is_set():
+            note("已发送停止请求，请核对关节反馈")
+        elif rc:
+            note("执行未完成 · " + (output.splitlines() or ["SSH 连接异常"])[-1][:180])
+        else:
+            note("执行完成 · 请核对实际位置")
+    except Exception as e:
+        note("执行异常 · " + str(e))
+    finally:
+        if p and p.poll() is None:
+            p.terminate()
+        with lock:
+            active = None
+
+
+def dispatch(body, token):
+    global lease, until, active, scale
+    op = body["op"]
+    if op == "scale":
+        scale = None
+        try:
+            result = subprocess.check_output(
+                [sys.executable, "desktop_scale.py"],
+                cwd=ROOT,
+                timeout=20,
+                text=True,
+                stderr=subprocess.PIPE,
+            )
+        except subprocess.SubprocessError:
+            raise ValueError("读数未确认，请检查秤屏、位置和单位") from None
+        scale = time.strftime("%H:%M:%S") + "  " + result.strip()
+        note("完成秤读数采样")
+        return {}
+    if op == "check":
+        raw = subprocess.check_output(
+            ssh
+            + [
+                "cd ~/quanta-codex-control && .venv/bin/python desktop_preflight.py --robot"
+            ],
+            timeout=35,
+        )
+        issues = blockers(cfg, json.loads(raw))
+        note("工位预检 · " + ("，".join(issues) or "通过，需另核对现场障碍"))
+        return {}
+    if op in ("estop", "stop"):
+        with lock:
+            release()
+        if op == "estop":
+            note("已请求原厂急停")
+            subprocess.run(
+                command("estop"), check=True, timeout=10, capture_output=True
+            )
+            note("SDK 已确认急停请求")
+        return {}
+    with lock:
+        if op == "claim":
+            if lease or active or allowed():
+                raise ValueError(allowed() or "另一页面正在控制")
+            lease = secrets.token_hex(24)
+            until = clock() + 5
+            note("网页已解锁 · 单次动作才申请 SDK 控制权")
+            return dict(token=lease)
+        if not lease or token != lease or clock() > until:
+            raise ValueError("网页控制已失效")
+        if op == "ping":
+            until = clock() + 5
+        elif op == "release":
+            release()
+        elif op == "move":
+            if active or allowed():
+                raise ValueError(allowed() or "正在执行")
+            job = body["job"]
+            q = list(recent(3)[:12])
+            plan_for(cfg, q, job)
+            job.update(start=q)
+            active = threading.Event()
+            note(
+                ("左臂" if job["side"] == "left" else "右臂")
+                + " · "
+                + job["kind"]
+                + " "
+                + str(job.get("value", ""))
+            )
+            threading.Thread(target=action, args=(job, active), daemon=True).start()
+        else:
+            raise ValueError("未知请求")
+        return {}
+
+
+class Web(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, data, mime="application/json", code=200):
+        if not isinstance(data, bytes):
+            data = json.dumps(data, allow_nan=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", mime)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        global viewed
+        if "http://" + self.headers.get("Host", "") != origin:
+            return self.send_error(403)
+        path = self.path.split("?")[0]
+        if path in ("/", "/app.js", "/style.css"):
+            file, mime = {
+                "/": ("index.html", "text/html; charset=utf-8"),
+                "/app.js": ("app.js", "text/javascript"),
+                "/style.css": ("style.css", "text/css"),
+            }[path]
+            return self.reply((HERE / file).read_bytes(), mime)
+        if path == "/state":
+            viewed = clock()
+            q = recent(3)
+            tcp = (
+                [
+                    (fk(q[i * 6 : i * 6 + 6], cfg["arms"][side])[0] * 1000)
+                    .round(1)
+                    .tolist()
+                    for i, side in enumerate(("left", "right"))
+                ]
+                if q
+                else None
+            )
+            with lock:
+                return self.reply(
+                    dict(
+                        status=recent("status"),
+                        q=q,
+                        tcp=tcp,
+                        reason=allowed(),
+                        cams=[recent(i) is not None for i in range(3)],
+                        history=list(history),
+                        scale=scale,
+                        busy=active is not None,
+                        claimed=bool(lease),
+                        mine=lease is not None
+                        and lease == self.headers.get("X-Session"),
+                    )
+                )
+        if path in ("/0", "/1", "/2"):
+            data = recent(int(path[1]))
+            if data:
+                return self.reply(data, "image/jpeg")
+        self.send_error(404)
+
+    def do_POST(self):
+        if (
+            self.path != "/api"
+            or "http://" + self.headers.get("Host", "") != origin
+            or self.headers.get("Origin") != origin
+            or self.headers.get_content_type() != "application/json"
+        ):
+            return self.send_error(403)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size < 2048:
+                raise ValueError("请求长度错误")
+            result = dispatch(
+                json.loads(self.rfile.read(size)), self.headers.get("X-Session")
+            )
+        except Exception as e:
+            msg = (
+                str(e)[:160]
+                if isinstance(e, ValueError)
+                else "请求未确认，请检查连接和现场状态"
+            )
+            note(msg)
+            return self.reply(dict(error=msg), code=409)
+        self.reply(result)
+
+
+if __name__ == "__main__":
+    http = ThreadingHTTPServer(("127.0.0.1", 8090), Web)
+    for fn, args in [(read_loop, ("video",)), (read_loop, ("status",)), (watchdog, ())]:
+        threading.Thread(target=fn, args=args, daemon=True).start()
+    print(origin)
+    http.serve_forever()
