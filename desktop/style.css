@@ -355,7 +355,7 @@ section {
   min-height: 19px;
 }
 #history {
-  max-height: 84px;
+  max-height: 180px;
   overflow: auto;
   white-space: pre-wrap;
   color: #546864;
@@ -469,7 +469,7 @@ dialog::backdrop {
   }
   .layout {
     grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 440px);
-    grid-template-rows: minmax(0, 1fr) clamp(92px, 13dvh, 134px);
+    grid-template-rows: minmax(0, 1fr) clamp(152px, 22dvh, 234px);
     gap: var(--g);
     align-items: stretch;
   }
@@ -561,7 +561,7 @@ dialog::backdrop {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: calc(var(--pad) * 0.8) var(--pad);
+    padding: 10px var(--pad);
   }
   .record .title {
     margin: 0;
@@ -611,7 +611,7 @@ dialog::backdrop {
     height: 24px;
   }
   .layout {
-    grid-template-rows: minmax(0, 1fr) 84px;
+    grid-template-rows: minmax(0, 1fr) clamp(122px, 22dvh, 150px);
   }
   .controls button:not(.joint button),
   #target {

@@ -46,6 +46,14 @@ class Desktop(unittest.TestCase):
         with self.assertRaises(ValueError):
             web.dispatch(dict(op="move"), token)
 
+    def test_reason(self):
+        web.dispatch(dict(op="claim"), None)
+        self.assertIsNone(web.disconnect_reason())
+        web.latest.pop(2)
+        self.assertEqual(web.disconnect_reason(), "右腕相机反馈超时")
+        web.until = 0
+        self.assertEqual(web.disconnect_reason(), "网页心跳超时")
+
     def test_stop(self):
         web.active = threading.Event()
         web.dispatch(dict(op="stop"), None)

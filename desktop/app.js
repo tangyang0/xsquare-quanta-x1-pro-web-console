@@ -166,7 +166,7 @@ $("claim").onclick = async () => {
   $("claim").disabled = true;
   try {
     token = (await api("claim")).token;
-    if (document.hidden) await stop("release");
+    if (document.hidden) await stop("hidden");
     else {
       state.mine = true;
       render();
@@ -199,7 +199,7 @@ window.addEventListener("keydown", (e) => {
   }
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && token) stop("release");
+  if (document.hidden && token) stop("hidden");
 });
 setInterval(async () => {
   if (token && !waiting) {

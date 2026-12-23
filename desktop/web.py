@@ -123,28 +123,36 @@ def allowed():
     return ""
 
 
-def release():
+def release(reason="手动退出"):
     global lease, until
     if active:
         active.set()
     if lease:
-        note("已退出网页控制")
+        note("已退出网页控制 · " + reason)
     lease = None
     until = 0
+
+
+def disconnect_reason():
+    status = recent("status")
+    if clock() > until:
+        return "网页心跳超时"
+    if not status:
+        return "设备状态超时"
+    if status.get("estop") is not False:
+        return "急停触发或状态未知"
+    if status.get("faults"):
+        return "设备告警"
+    for i, source in enumerate(("正面相机", "左腕相机", "右腕相机", "关节")):
+        if recent(i) is None:
+            return source + "反馈超时"
 
 
 def watchdog():
     while True:
         with lock:
-            status = recent("status")
-            if lease and (
-                clock() > until
-                or not status
-                or status.get("estop") is not False
-                or status.get("faults")
-                or any(recent(i) is None for i in range(4))
-            ):
-                release()
+            if lease and (reason := disconnect_reason()):
+                release(reason)
         time.sleep(0.15)
 
 
@@ -285,7 +293,7 @@ def dispatch(body, token):
             raise ValueError("诊断数据不完整或格式异常，请重新检测") from None
     if op in ("estop", "stop"):
         with lock:
-            release()
+            release("急停请求" if op == "estop" else "停止请求")
         if op == "estop":
             note("已请求原厂急停")
             subprocess.run(
@@ -305,8 +313,8 @@ def dispatch(body, token):
             raise ValueError("网页控制已失效")
         if op == "ping":
             until = clock() + 5
-        elif op == "release":
-            release()
+        elif op in ("release", "hidden"):
+            release("页面转入后台" if op == "hidden" else "手动退出")
         elif op == "move":
             if active or allowed():
                 raise ValueError(allowed() or "正在执行")
