@@ -265,7 +265,9 @@ def measured_result(job, q):
     target = job["value"] + (start if job["kind"] == "step" else 0)
     actual = math.degrees(q[idx])
     text = f"J{job['joint']} 目标 {target:.2f}°，反馈 {actual:.2f}°"
-    if abs(actual - target) > 0.2 or (
+    # Display classification only. Executor tracking and collision checks are independent.
+    tolerance = 1.5 if job["joint"] in (4, 5, 6) else 0.2
+    if abs(actual - target) > tolerance or (
         abs(target - start) > 0.05 and abs(actual - start) < 0.02
     ):
         return "unknown", "未确认到位 · " + text

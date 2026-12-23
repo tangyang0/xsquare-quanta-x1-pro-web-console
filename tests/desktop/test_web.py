@@ -1,5 +1,6 @@
 """Offline checks; never opens SSH or connects to the SDK."""
 
+import math
 import sys
 import threading
 import unittest
@@ -164,9 +165,21 @@ class Desktop(unittest.TestCase):
         job = dict(kind="angle", side="left", joint=4, value=0, start=Q)
         self.assertEqual(web.measured_result(job, Q)[0], "success")
         drift = Q.copy()
-        drift[3] = 0.02
+        drift[3] = math.radians(1.6)
         self.assertEqual(web.measured_result(job, drift)[0], "unknown")
         self.assertEqual(web.measured_result(job, None)[0], "unknown")
+
+    def test_joint_tolerances(self):
+        for offset, side in [(0, "left"), (6, "right")]:
+            for j in range(1, 7):
+                job = dict(kind="angle", side=side, joint=j, value=10, start=[0.0] * 12)
+                q = job["start"].copy()
+                for error in (0.19, 0.21, 1.49, 1.5, 1.51):
+                    q[offset + j - 1] = math.radians(10 - error)
+                    expected = "success" if error <= (1.5 if j >= 4 else 0.2) else "unknown"
+                    self.assertEqual(web.measured_result(job, q)[0], expected)
+                job.update(kind="step", value=0.5)
+                self.assertEqual(web.measured_result(job, job["start"])[0], "unknown")
 
     def test_estop_rpc_mock(self):
         with patch("src.robots.desktop.console.subprocess.run") as call:
