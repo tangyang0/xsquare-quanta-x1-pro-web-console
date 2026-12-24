@@ -479,7 +479,7 @@ def dispatch(body, token):
                 note("双臂 · 官方 Mode 9 → Mode 1")
 
                 def official():
-                    nonlocal active
+                    global active
                     try:
                         subprocess.run(
                             command("official-home"), check=True, timeout=130
