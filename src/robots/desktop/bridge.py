@@ -315,18 +315,22 @@ def main():
             check=True,
         )
     elif op == "official-home":
-        base = [
-            "docker",
-            "exec",
-            "-i",
-            c["containers"]["tools"],
-            "bash",
-            "-lc",
-            "source /opt/xr/bot/setup.bash && ros2 service call /realtime_controller_manager/switch_controller_mode protocol/srv/SwitchControllerMode",
-        ]
         for mode in (9, 1):
+            shell = (
+                "source /opt/xr/bot/setup.bash && "
+                "ros2 service call /realtime_controller_manager/switch_controller_mode "
+                f'protocol/srv/SwitchControllerMode "{{mode: {mode}}}"'
+            )
             result = subprocess.run(
-                base + [f"{{mode: {mode}}}"],
+                [
+                    "docker",
+                    "exec",
+                    "-i",
+                    c["containers"]["tools"],
+                    "bash",
+                    "-lc",
+                    shell,
+                ],
                 text=True,
                 capture_output=True,
                 timeout=90 if mode == 9 else 30,
