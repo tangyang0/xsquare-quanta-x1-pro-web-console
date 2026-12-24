@@ -473,6 +473,26 @@ def dispatch(body, token):
         elif op == "move":
             if not retained or not warm:
                 raise ValueError("请等待接管完成或重新开启控制")
+            if body.get("job", {}).get("kind") == "zero":
+                active = threading.Event()
+                phase = "官方 Mode 9 回零"
+                note("双臂 · 官方 Mode 9 → Mode 1")
+
+                def official():
+                    nonlocal active
+                    try:
+                        subprocess.run(
+                            command("official-home"), check=True, timeout=130
+                        )
+                        note("官方 Mode 9 回零完成")
+                    except Exception as exc:
+                        note("官方 Mode 9 回零失败 · " + str(exc)[:160])
+                    finally:
+                        active = None
+
+                threading.Thread(target=official, daemon=True).start()
+                return {}
+
             if active or allowed():
                 raise ValueError(allowed() or "正在执行")
             job = body["job"]

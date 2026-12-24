@@ -314,6 +314,28 @@ def main():
             ],
             check=True,
         )
+    elif op == "official-home":
+        import subprocess
+
+        base = [
+            "docker",
+            "exec",
+            "-i",
+            c["containers"]["tools"],
+            "bash",
+            "-lc",
+            "source /opt/xr/bot/setup.bash && ros2 service call /realtime_controller_manager/switch_controller_mode protocol/srv/SwitchControllerMode",
+        ]
+        for mode in (9, 1):
+            result = subprocess.run(
+                base + [f"{{mode: {mode}}}"],
+                text=True,
+                capture_output=True,
+                timeout=90 if mode == 9 else 30,
+            )
+            if result.returncode or "status=1" not in result.stdout:
+                raise RuntimeError(f"官方 Mode {mode} 失败: {result.stderr[-300:]}")
+        print("WEB_ACTION_COMPLETE", flush=True)
     elif op == "standby":
         run_action(c)
     elif op == "action":
