@@ -36,11 +36,30 @@ class Desktop(unittest.TestCase):
 
     def test_obstacle_configuration(self):
         from src.robots.desktop.robot_sdk.model_service import box_array
+
         self.assertEqual(box_array({}).shape, (0, 2, 3))
         self.assertEqual(box_array({"test": [[0, 0, 0], [1, 1, 1]]}).shape, (1, 2, 3))
         for bad in (None, [], {"bad": [[0, 0, 0], [1, 0, 1]]}, {"bad": [1, 2]}):
             with self.assertRaises(ValueError):
                 box_array(bad)
+
+    def test_recover_rpc(self):
+        web.latest["status"] = (
+            web.clock(),
+            {
+                "mode": "idle",
+                "arms": ["idle", "idle"],
+                "enabled": True,
+                "busy": False,
+                "estop": True,
+                "faults": [],
+            },
+        )
+        with patch("src.robots.desktop.console.subprocess.run") as call:
+            web.dispatch({"op": "recover"}, None)
+            call.assert_called_once_with(
+                web.command("recover"), check=True, timeout=10, capture_output=True
+            )
 
     def test_robot_local(self):
         for mode in ("status", "standby", "video", "estop"):
@@ -184,7 +203,9 @@ class Desktop(unittest.TestCase):
                 q = job["start"].copy()
                 for error in (0.19, 0.21, 1.49, 1.5, 1.51):
                     q[offset + j - 1] = math.radians(10 - error)
-                    expected = "success" if error <= (1.5 if j >= 4 else 0.2) else "unknown"
+                    expected = (
+                        "success" if error <= (1.5 if j >= 4 else 0.2) else "unknown"
+                    )
                     self.assertEqual(web.measured_result(job, q)[0], expected)
                 job.update(kind="step", value=0.5)
                 self.assertEqual(web.measured_result(job, job["start"])[0], "unknown")

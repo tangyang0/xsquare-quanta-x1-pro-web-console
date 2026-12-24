@@ -227,6 +227,20 @@ async function stop(op) {
     render();
   }
 }
+$("recover").onclick = () => {
+  confirmJob(
+    "整机使能 / 恢复",
+    "确认现场已排除急停原因。恢复只解除原厂急停状态，不会自动移动、回零或继续旧任务。",
+    async () => {
+      try {
+        await api("recover");
+        toast("急停恢复请求已完成，请等待状态更新");
+      } catch (e) {
+        toast("急停恢复失败 · " + e.message, "failed");
+      }
+    },
+  );
+};
 $("stop").onclick = () => stop("stop");
 $("estop").onclick = $("dialogStop").onclick = () => stop("estop");
 window.addEventListener("keydown", (e) => {
@@ -452,6 +466,8 @@ function render() {
       : "开启控制";
   $("claim").disabled =
     !owner && !!(state.claimed || state.reason || !connected);
+  $("recover").disabled = !connected || !!state.claimed || !!state.busy || s?.estop !== true;
+  $("recover").title = s?.estop === true ? "解除原厂急停，不会自动运动" : "当前未检测到急停";
   $("mode").textContent =
     state.busy || pending
       ? state.phase || "准备中"

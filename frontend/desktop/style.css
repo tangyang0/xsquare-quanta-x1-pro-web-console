@@ -89,6 +89,16 @@ button.primary {
   background: #ae2025;
   color: white;
 }
+#recover {
+  color: #8b5b00;
+  border-color: #d8b765;
+  background: #fff8e8;
+}
+#recover:enabled:hover {
+  color: #684500;
+  border-color: #b48a2d;
+  background: #fff0c4;
+}
 i {
   width: 12px;
   height: 12px;

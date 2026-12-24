@@ -21,7 +21,9 @@ from src.robots.desktop.bridge import plan_for, sequence
 
 cfg = profile(name="desktop")
 scene_file = LOCAL / "workcell.local.json"
-environment_count = len(json.loads(scene_file.read_text())["boxes"]) if scene_file.exists() else 0
+environment_count = (
+    len(json.loads(scene_file.read_text())["boxes"]) if scene_file.exists() else 0
+)
 
 clock = time.monotonic
 lock = threading.RLock()
@@ -433,6 +435,15 @@ def dispatch(body, token):
             raise ValueError("机器人未完成诊断，请检查 SDK 和 ROS 服务") from None
         except (KeyError, TypeError, ValueError):
             raise ValueError("诊断数据不完整或格式异常，请重新检测") from None
+    if op == "recover":
+        if active or lease:
+            raise ValueError("请先退出当前控制会话，再进行急停恢复")
+        if recent("status") is not None and recent("status").get("estop") is False:
+            raise ValueError("当前未检测到原厂急停")
+        note("正在请求原厂解除急停")
+        subprocess.run(command("recover"), check=True, timeout=10, capture_output=True)
+        note("原厂急停恢复请求已完成")
+        return {}
     if op in ("estop", "stop"):
         with lock:
             release("急停请求" if op == "estop" else "停止请求")

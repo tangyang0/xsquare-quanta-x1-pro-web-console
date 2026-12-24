@@ -242,6 +242,13 @@ def main():
         info = sdk.call("System", "GetStaticInfo", "xr.sdk.RobotStaticInfo")
         if info.device_sn != c["device_sn"] or info.device_sn != sys.argv[2]:
             raise RuntimeError("设备序列号不匹配")
+        if op == "recover":
+            sdk.execute(
+                "RobotControl",
+                "RecoverEmergencyStop",
+                sdk.message("google.protobuf.Empty"),
+            )
+            return
         if op == "estop":
             sdk.execute(
                 "RobotControl", "EmergencyStop", sdk.message("google.protobuf.Empty")
