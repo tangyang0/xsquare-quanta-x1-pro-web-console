@@ -842,3 +842,45 @@ dialog::backdrop {
     gap: 4px;
   }
 }
+
+#joints:not(.tcpMode) .jog,
+#joints.tcpMode .joint:not(.jog),
+#step[hidden] {
+  display: none;
+}
+.controls .controlKind {
+  padding: 2px;
+  gap: 2px;
+}
+.controls .controlKind button:is(#jointMode, #tcpMode) {
+  padding: 3px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#stepLabel, .jog span {
+  color: #526d67;
+  font-size: 12px;
+}
+.jog b { color: #087c65; }
+.joint.jog {
+  grid-template-columns: 24px minmax(26px, 1fr) minmax(94px, 1.75fr) 36px 36px;
+  gap: 5px;
+}
+.jogStep {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.jogStep input {
+  min-width: 0;
+  width: 100%;
+  padding: 4px;
+  height: clamp(26px, 4dvh, 36px);
+  font: 14px ui-monospace, monospace;
+  appearance: textfield;
+}
+.jogStep input::-webkit-inner-spin-button { appearance: none; }
+.jogStep input:invalid { border-color: #b82b2b; }
+.jogStep span { min-width: 18px; }
+.jog.translation button { font-size: 14px; }

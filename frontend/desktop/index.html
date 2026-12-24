@@ -65,7 +65,11 @@
           </div>
           <div id="tcp"></div>
           <div class="row">
-            <strong>关节角度</strong><span class="spacer"></span>步长<select
+            <div class="tabs controlKind">
+              <button id="jointMode" class="on" aria-pressed="true">关节</button>
+              <button id="tcpMode" aria-pressed="false">末端</button>
+            </div>
+            <span class="spacer"></span><span id="stepLabel">步长</span><select
               id="step"
             >
               <option>0.1°</option>

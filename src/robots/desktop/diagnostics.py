@@ -218,7 +218,7 @@ def blockers(c, r):
     if r["service"] is None:
         issues.append("实机 MoveIt /check_state_validity 不可用")
     elif r["service"] is not True:
-        issues.append("工位服务未通过，请核对实时画面、反馈和碰撞结果")
+        issues.append("当前姿态未通过运动检查，请核对实时画面、反馈和碰撞结果")
 
     return issues
 

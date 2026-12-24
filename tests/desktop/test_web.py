@@ -172,7 +172,7 @@ class Desktop(unittest.TestCase):
             ),
             patch(
                 "src.robots.desktop.console.blockers",
-                return_value=["problem", "工位服务未通过，请核对"],
+                return_value=["problem", "当前姿态未通过运动检查，请核对"],
             ),
             patch(
                 "src.robots.desktop.console.notices",

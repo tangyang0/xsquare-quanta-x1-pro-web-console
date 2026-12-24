@@ -76,6 +76,49 @@ const rows = Array.from({ length: 6 }, (_, i) => {
   $("joints").append(row);
   return row;
 });
+["X", "Y", "Z", "RX", "RY", "RZ"].forEach((axis, i) => {
+  const row = document.createElement("div");
+  row.className = "joint jog";
+  const rotation = i >= 3;
+  row.classList.toggle("translation", !rotation);
+  const unit = rotation ? "°" : " mm";
+  const label = rotation ? "绕 " + axis[1] + " 轴旋转" : "沿 " + axis + " 轴平移";
+  const presets = rotation ? [0.5, 1, 2] : [1, 2, 5];
+  row.innerHTML = `<b>${axis}</b><span>${rotation ? "旋转" : "平移"}</span>
+    <label class="jogStep"><input type="number" inputmode="decimal" required
+      min="0.1" step="any" value="${presets[0]}" list="steps-${axis}"
+      aria-label="${axis} 步长" title="自定义步长，最小 0.1${unit}">
+      <datalist id="steps-${axis}">${presets.map(v => `<option value="${v}"></option>`).join("")}</datalist>
+      <span>${unit}</span></label>
+    <button data-move disabled>−</button><button data-move disabled>+</button>`;
+  const step = row.querySelector("input");
+  row.querySelectorAll("button").forEach((button, k) => {
+    const direction = rotation ? (k ? "正向" : "负向") : ["后前", "右左", "下上"][i][k];
+    if (!rotation) button.textContent = direction;
+    button.setAttribute("aria-label", axis + " " + direction);
+    button.onclick = () => {
+      if (!step.validity.valid) return toast("请输入至少 0.1" + unit + " 的步长");
+      const value = (k ? 1 : -1) * step.valueAsNumber;
+      const hold = rotation ? "保持末端位置" : "保持末端姿态";
+      move("tcp", label + (rotation ? "" : " · 向" + direction) + " " + (k ? "+" : "") +
+        value + unit + "，" + hold, value, axis);
+    };
+  });
+  $("joints").append(row);
+});
+function switchMode(tcp) {
+  $("joints").classList.toggle("tcpMode", tcp);
+  $("step").hidden = tcp;
+  $("stepLabel").textContent = tcp ? "平移 / 旋转" : "步长";
+  for (const [id, selected] of [["tcpMode", tcp], ["jointMode", !tcp]]) {
+    $(id).classList.toggle("on", selected);
+    $(id).setAttribute("aria-pressed", String(selected));
+  }
+  rows.forEach(row => row.classList.remove("preview"));
+  render();
+}
+$("jointMode").onclick = () => switchMode(false);
+$("tcpMode").onclick = () => switchMode(true);
 function toast(msg, kind = "") {
   $("toast").className = kind;
   $("toast").textContent = msg;
@@ -119,11 +162,11 @@ function move(kind, text, value, joint) {
     kind,
     side: kind === "zero" ? "both" : side ? "right" : "left",
     value,
-    joint,
+    ...(kind === "tcp" ? { axis: joint } : { joint }),
   };
   confirmJob(
     (kind === "zero" ? "双臂" : side ? "右臂" : "左臂") + " · " + text,
-    (state.environmentCount === 0 ? "未建模桌面和周边物体，请现场核对运动间隙。\n" : "") +
+    (state.environmentCount === 0 ? "自碰撞检查不包含周围物体，请确认运动间隙。\n" : "") +
       "请确认运动范围内无人、无障碍，现场有人看护物理急停。切换标签页仍保持接管，离开设备前请退出控制。",
     async () => {
       pending = true;
@@ -230,7 +273,7 @@ async function stop(op) {
 $("recover").onclick = () => {
   confirmJob(
     "整机使能 / 恢复",
-    "确认现场已排除急停原因。恢复只解除原厂急停状态，不会自动移动、回零或继续旧任务。",
+    "确认现场已排除急停原因。恢复只解除原厂急停状态，不会自动移动、回零或恢复之前的动作。",
     async () => {
       try {
         await api("recover");

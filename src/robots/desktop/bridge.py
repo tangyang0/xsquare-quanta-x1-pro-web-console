@@ -51,6 +51,19 @@ def plan_for(c, q, job):
             arm=1,
             parts=[["mode9_home", 0]],
         )
+    elif kind == "tcp":
+        from src.robots.desktop.kinematics import tcp_jog
+
+        knots = tcp_jog(
+            q[6 * idx : 6 * idx + 6], c["arms"][side], job.get("axis"), job.get("value")
+        )
+        plan = dict(
+            profile="desktop",
+            name="web_tcp",
+            start=q,
+            arm=idx,
+            parts=[["tcp", [[STEP_SPEED, knot] for knot in knots]]],
+        )
     elif kind in ("step", "angle"):
         j, deg = job["joint"], job["value"]
         if (
@@ -246,7 +259,7 @@ def main():
     c = profile(name="desktop")
     op = sys.argv[1]
     if socket.gethostname() != c["hostname"] or not c.get("desktop_workcell"):
-        raise RuntimeError("工位不匹配")
+        raise RuntimeError("机器人主机与设备配置不匹配")
     with closing(SDK()) as sdk:
         verify_model(sdk, c)
         info = sdk.call("System", "GetStaticInfo", "xr.sdk.RobotStaticInfo")

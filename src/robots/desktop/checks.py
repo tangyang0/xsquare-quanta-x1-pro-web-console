@@ -51,7 +51,7 @@ class Checks:
 
     def audit(self, cfg, start, positions, grips):
         if endpoint(cfg) != self.endpoint:
-            raise RuntimeError("工位配置已更改")
+            raise RuntimeError("碰撞模型配置已更改")
         result = self.query(
             "path",
             timeout=50,

@@ -264,6 +264,24 @@ def measured_result(job, q):
             "success",
             f"回零流程完成 · 最大剩余角度 {math.degrees(max(map(abs, q[:12]))):.2f}°",
         )
+    if job["kind"] == "tcp":
+        from src.robots.desktop.kinematics import TCP_AXES, tcp_change, tcp_delta
+
+        sl = slice(6 * side, 6 * side + 6)
+        axis, value = job["axis"], job["value"]
+        delta = tcp_change(job["start"][sl], q[sl], cfg["arms"][job["side"]])
+        err = delta - tcp_delta(axis, value)
+        i = TCP_AXES.index(axis)
+        actual = delta[i] * 1000 if i < 3 else math.degrees(delta[i])
+        unit = "mm" if i < 3 else "°"
+        text = f"{axis} 目标 {value:+g}{unit}，反馈 {actual:+.2f}{unit}"
+        if (
+            math.hypot(*err[:3]) > 0.0008
+            or math.hypot(*err[3:]) > math.radians(0.4)
+            or not 0.5 <= actual / value <= 1.5
+        ):
+            return "unknown", "未确认到位 · " + text
+        return "success", "执行成功 · " + text
     idx = 6 * side + job["joint"] - 1
     start = math.degrees(job["start"][idx])
     target = job["value"] + (start if job["kind"] == "step" else 0)
@@ -403,7 +421,7 @@ def dispatch(body, token):
                 msg
                 for msg in blockers(cfg, r)
                 if not msg.startswith(
-                    ("工位服务未通过", "实机 MoveIt /check_state_validity 不可用")
+                    ("当前姿态未通过运动检查", "实机 MoveIt /check_state_validity 不可用")
                 )
             ]
             return dict(
@@ -491,10 +509,16 @@ def dispatch(body, token):
                     "angle": "关节角度",
                     "opening": "夹爪开度",
                     "step": "微调",
+                    "tcp": "末端点动 " + str(job.get("axis", "")),
                 }[job["kind"]]
                 + " "
                 + (f"J{job['joint']} · " if job["kind"] in ("angle", "step") else "")
                 + str(job.get("value", ""))
+                + (
+                    (" mm" if len(job["axis"]) == 1 else "°")
+                    if job["kind"] == "tcp"
+                    else ""
+                )
             )
         else:
             raise ValueError("未知请求")
