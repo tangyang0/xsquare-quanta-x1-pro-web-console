@@ -7,7 +7,11 @@ from pathlib import Path
 import grpc
 import numpy as np
 from src.robots.desktop.motion_defaults import actuate, HZ
-from src.robots.desktop.robot_sdk.quanta_sdk import SDK, JointStream, warn_gripper_status
+from src.robots.desktop.robot_sdk.quanta_sdk import (
+    SDK,
+    JointStream,
+    warn_gripper_status,
+)
 from src.robots.desktop.robot_sdk.sdk_session import Session
 
 
@@ -75,6 +79,7 @@ with ExitStack() as e:
     checks = None
     if standby:
         from src.robots.desktop.checks import Checks
+
         if not cfg.get("desktop_workcell"):
             raise RuntimeError("Desktop workcell missing")
         checks = Checks(cfg)
@@ -86,7 +91,9 @@ with ExitStack() as e:
     for k in ("left_arm", "right_arm", "left_gripper", "right_gripper"):
         # Arm positions are always needed. Read grippers on demand for
         # collision geometry, commanded motion, or optional logging.
-        subs[k] = JointStream(sdk, f"/{k}/joint_states", wait_initial=k.endswith("_arm"))
+        subs[k] = JointStream(
+            sdk, f"/{k}/joint_states", wait_initial=k.endswith("_arm")
+        )
         e.callback(subs[k].close)
 
     def state(k):
@@ -111,13 +118,24 @@ with ExitStack() as e:
         # Resolve auto-detected container names before comparing. Host, model
         # and motion enablement are validated by profile(live=True).
         container(current, "tools")
-        keys = ("profile", "device_sn", "containers", "controllers", "arms",
-                "motion", "desktop_workcell", "hostname")
+        keys = (
+            "profile",
+            "device_sn",
+            "containers",
+            "controllers",
+            "arms",
+            "motion",
+            "desktop_workcell",
+            "hostname",
+        )
         return any(current.get(key) != cfg.get(key) for key in keys)
 
     if standby:
         print("STANDBY", flush=True)
-        if not select.select([sys.stdin], [], [], 300)[0] or sys.stdin.readline() != "activate\n":
+        if (
+            not select.select([sys.stdin], [], [], 300)[0]
+            or sys.stdin.readline() != "activate\n"
+        ):
             raise SystemExit(0)
         if stopping.is_set() or control_config_changed():
             raise RuntimeError("Configuration changed")
@@ -207,7 +225,7 @@ with ExitStack() as e:
             missing = required - active_controllers()
         if missing:
             raise RuntimeError(
-                f'Controllers still inactive after SDK mode refresh: {", ".join(sorted(missing))}'
+                f"Controllers still inactive after SDK mode refresh: {', '.join(sorted(missing))}"
             )
         d = status(sdk)
         if (
@@ -305,7 +323,11 @@ with ExitStack() as e:
 
         def send(f):
             x = origin + travel * f
-            if cfg.get("desktop_workcell") and abs(travel) > 0.31 and abs(state(key)[0][0] - x) > 0.15:
+            if (
+                cfg.get("desktop_workcell")
+                and abs(travel) > 0.31
+                and abs(state(key)[0][0] - x) > 0.15
+            ):
                 raise RuntimeError("Check jaw tracking")
             sdk.execute(
                 side + "GripperController",
@@ -321,6 +343,31 @@ with ExitStack() as e:
         if v < 0.02 and a > 0.115:
             raise RuntimeError("close incomplete")
         return a
+
+    def official_mode9_home():
+        command = [
+            "docker",
+            "exec",
+            "-i",
+            cfg["containers"]["tools"],
+            "bash",
+            "-lc",
+            "source /opt/xr/bot/setup.bash && ros2 service call "
+            "/realtime_controller_manager/switch_controller_mode "
+            'protocol/srv/SwitchControllerMode "{mode: 9}"',
+        ]
+        result = subprocess.run(command, text=True, capture_output=True, timeout=90)
+        if result.returncode or "status=1" not in result.stdout:
+            raise RuntimeError("官方 Mode 9 回零失败: " + result.stderr[-300:])
+        command[-1] = (
+            "source /opt/xr/bot/setup.bash && ros2 service call "
+            "/realtime_controller_manager/switch_controller_mode "
+            'protocol/srv/SwitchControllerMode "{mode: 1}"'
+        )
+        result = subprocess.run(command, text=True, capture_output=True, timeout=30)
+        if result.returncode or "status=1" not in result.stdout:
+            raise RuntimeError("官方 Mode 1 切回失败: " + result.stderr[-300:])
+        log("home_confirmed", safe().tolist())
 
     def execute(plan):
         global sl, side, j
@@ -339,6 +386,9 @@ with ExitStack() as e:
         parts = []
         seen = set()
         for name, steps in plan["parts"]:
+            if name == "mode9_home":
+                parts.append((name, steps))
+                continue
             if name == "home":
                 raise ValueError("Mode 9 disabled")
             if isinstance(steps, list):
@@ -368,7 +418,7 @@ with ExitStack() as e:
                     audit.append(pose.tolist())
                     grip_audit.append(gripper.tolist())
             parts.append((name, steps))
-        if desktop:
+        if desktop and not any(name == "mode9_home" for name, _ in parts):
             from src.robots.desktop.workcell import audit as audit_path
 
             (checks.audit if checks else audit_path)(cfg, start, audit, grip_audit)
@@ -404,8 +454,13 @@ with ExitStack() as e:
             stopping.is_set()
             or max(abs(start - safe())) > 0.008
             or final_status["safety"]["emergency_stop_active"] is not False
-            or (standby and (final_status["execution"]["operation_mode"] != "sdk"
-                             or final_status["safety"]["fault_alerts"]))
+            or (
+                standby
+                and (
+                    final_status["execution"]["operation_mode"] != "sdk"
+                    or final_status["safety"]["fault_alerts"]
+                )
+            )
         ):
             raise RuntimeError(
                 "Arm moved during path validation or emergency stop active"
@@ -413,6 +468,9 @@ with ExitStack() as e:
         log("begin", plan["name"], start.tolist())
         for name, p in parts:
             log("action", name)
+            if name == "mode9_home":
+                official_mode9_home()
+                return True
             if isinstance(p, np.ndarray):
                 if max(abs(safe() - p[0, 1:])) > 0.036:
                     raise RuntimeError("start deviation")

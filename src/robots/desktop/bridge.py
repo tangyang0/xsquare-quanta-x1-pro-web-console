@@ -33,13 +33,13 @@ def plan_for(c, q, job):
         plan = grip(c, q, side, job["value"] * 1.526)
         plan["name"] = "desktop_opening"
     elif kind == "zero":
-        # Ordinary single-arm joint trajectory, never vendor Mode 9.
+        # Official Desktop/Quanta X1 controller home: Mode 9 then Mode 1.
         plan = dict(
             profile="desktop",
-            name="web_zero",
+            name="official_mode9_home",
             start=q,
-            arm=idx,
-            parts=[["joint_zero", [[ARM_SPEED, [0.0] * 6]]]],
+            arm=1,
+            parts=[["mode9_home", 0]],
         )
     elif kind in ("step", "angle"):
         j, deg = job["joint"], job["value"]
@@ -73,7 +73,7 @@ def sequence(job):
     if job["kind"] == "zero":
         if job["side"] != "both":
             raise ValueError("请刷新页面后使用双臂回零")
-        return [dict(job, side=side) for side in ("left", "right")]
+        return [job]
     return [job]
 
 

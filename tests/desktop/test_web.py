@@ -141,7 +141,8 @@ class Desktop(unittest.TestCase):
         for idx, side in enumerate(("left", "right")):
             plan = plan_for(web.cfg, Q, dict(kind="zero", side=side))
             self.assertEqual(plan["arm"], idx)
-            self.assertEqual(plan["parts"], [["joint_zero", [[0.09, [0.0] * 6]]]])
+            self.assertEqual(plan["name"], "official_mode9_home")
+            self.assertEqual(plan["parts"], [["mode9_home", 0]])
             curve = path(
                 np.array(Q[6 * idx : 6 * idx + 6]),
                 plan["parts"][0][1],
