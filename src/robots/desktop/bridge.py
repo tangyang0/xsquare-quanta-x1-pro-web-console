@@ -22,6 +22,16 @@ def plan_for(c, q, job):
 
     side = job["side"]
     kind = job["kind"]
+    if kind == "zero" and side == "both":
+        plan = dict(
+            profile="desktop",
+            name="official_mode9_home",
+            start=q,
+            arm=1,
+            parts=[["mode9_home", 0]],
+        )
+        validate(plan, c)
+        return plan
     if side not in ("left", "right"):
         raise ValueError("请选择机械臂")
     idx = int(side == "right")

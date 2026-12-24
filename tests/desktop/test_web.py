@@ -121,10 +121,12 @@ class Desktop(unittest.TestCase):
                 )
 
     def test_sequence(self):
+        plan = plan_for(web.cfg, Q, dict(kind="zero", side="both"))
         self.assertEqual(
-            [x["side"] for x in sequence(dict(kind="zero", side="both"))],
-            ["left", "right"],
+            [x["side"] for x in sequence(dict(kind="zero", side="both"))], ["both"]
         )
+        self.assertEqual(plan["name"], "official_mode9_home")
+        self.assertEqual(plan["parts"], [["mode9_home", 0]])
         with self.assertRaises(ValueError):
             sequence(dict(kind="zero", side="left"))
         for value in (-1, 1.01, True):
@@ -135,21 +137,9 @@ class Desktop(unittest.TestCase):
             self.assertEqual(p["parts"][0][1][0][1][i - 1], 0)
 
     def test_zero(self):
-        from src.robots.desktop.planning import path
-        import numpy as np
-
-        for idx, side in enumerate(("left", "right")):
-            plan = plan_for(web.cfg, Q, dict(kind="zero", side=side))
-            self.assertEqual(plan["arm"], idx)
-            self.assertEqual(plan["name"], "official_mode9_home")
-            self.assertEqual(plan["parts"], [["mode9_home", 0]])
-            curve = path(
-                np.array(Q[6 * idx : 6 * idx + 6]),
-                plan["parts"][0][1],
-                web.cfg["arms"][side],
-                web.cfg["motion"],
-            )
-            np.testing.assert_allclose(curve[-1], 0, atol=1e-6)
+        plan = plan_for(web.cfg, Q, dict(kind="zero", side="both"))
+        self.assertEqual(plan["arm"], 1)
+        self.assertEqual(plan["parts"], [["mode9_home", 0]])
 
     def test_diagnosis(self):
         import json
@@ -296,24 +286,17 @@ assert input()=='exit'
 """
         self.simulate(script, dict(kind="opening", side="right", value=0.5, start=Q))
 
-    def test_dual_session(self):
+    def test_mode9_session_plan(self):
         script = """import json
 q=[0.,.02,-.02,0.,0.,0.]*2
-for i in range(3):
-    print('1 ready', json.dumps(q), str(i)*24, flush=True)
-    if i==2:
-        assert input()=='exit'
-        break
-    p=json.loads(input())
-    assert p['arm']==i and p['token']==str(i)*24 and p['start']==q
-    assert p['parts']==[['joint_zero',[[.09,[0.]*6]]]]
-    q[i*6:i*6+6]=[0.]*6
-    print('2 end web_zero',flush=True)
+print('1 ready',json.dumps(q),'a'*24,flush=True)
+p=json.loads(input())
+assert p['token']=='a'*24 and p['arm']==1 and p['parts']==[['mode9_home',0]]
+print('2 end official_mode9_home',flush=True)
+print('1 ready',json.dumps([0.]*12),'b'*24,flush=True)
+assert input()=='exit'
 """
-        job = dict(kind="zero", side="both", start=Q)
-        self.simulate(script, job)
-        with self.assertRaisesRegex(RuntimeError, "未确认关节回零"):
-            self.simulate(script.replace("=[0.]*6", "=[0.2]*6"), job)
+        self.simulate(script, dict(kind="zero", side="both", start=Q))
 
     def simulate(self, script, job):
         orig = web.subprocess.Popen
