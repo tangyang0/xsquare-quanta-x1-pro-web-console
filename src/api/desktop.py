@@ -128,6 +128,7 @@ def create_app(iface, port=PORT):
                 "release",
                 "stop",
                 "estop",
+                "recover",
             }:
                 raise ValueError("未知请求")
             result = await asyncio.to_thread(
