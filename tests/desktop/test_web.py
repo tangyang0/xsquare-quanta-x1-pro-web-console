@@ -34,6 +34,16 @@ class Desktop(unittest.TestCase):
             ),
         )
 
+    def test_closed_encoder_sample(self):
+        from src.robots.desktop.robot_sdk.model_service import closed_sample
+
+        ref = -0.005
+        self.assertTrue(closed_sample(ref, ref + 0.00038147, ref))
+        self.assertFalse(closed_sample(ref, ref, None))
+        self.assertFalse(closed_sample(ref, 0.03, ref))
+        self.assertFalse(closed_sample(ref - 0.0007, ref, ref))
+        self.assertFalse(closed_sample(-0.1, -0.1, -0.1))
+
     def test_obstacle_configuration(self):
         from src.robots.desktop.robot_sdk.model_service import box_array
 
@@ -239,6 +249,33 @@ class Desktop(unittest.TestCase):
             self.assertTrue(web.retained)
             self.assertIsNotNone(web.lease)
             web.release()
+
+    def test_home_keeps_controller_for_next_command(self):
+        from unittest.mock import Mock
+
+        token = web.dispatch({"op": "claim"}, None)["token"]
+        proc = Mock()
+        proc.poll.return_value = None
+        proc.stdout.readline.return_value = b"WEB_ACTION_COMPLETE\n"
+        web.warm = proc
+        web.primed = web.retained = True
+        web.latest["status"][1]["mode"] = "sdk"
+        with (
+            patch.object(web.select, "select", return_value=([proc.stdout], [], [])),
+            patch.object(web.subprocess, "run", side_effect=AssertionError),
+            patch.object(web.threading, "Thread"),
+        ):
+            try:
+                for job in (dict(kind="zero", side="both"),
+                            dict(kind="angle", side="right", joint=1, value=0.0)):
+                    web.latest[3] = (web.clock() + 0.5, Q + [0., 0.])
+                    result = web.dispatch(dict(op="move", job=job), token)
+                    self.assertEqual(result["status"], "success")
+                    self.assertIs(web.warm, proc)
+                    self.assertTrue(web.retained)
+                    web.dispatch(dict(op="ping"), token)
+            finally:
+                web.release()
 
     def test_result(self):
         for rc, out, stop, want in [

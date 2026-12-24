@@ -473,24 +473,6 @@ def dispatch(body, token):
         elif op == "move":
             if not retained or not warm:
                 raise ValueError("请等待接管完成或重新开启控制")
-            if body.get("job", {}).get("kind") == "zero":
-                note("双臂 · 官方 Mode 9 → Mode 1")
-                try:
-                    subprocess.run(
-                        command("official-home"),
-                        check=True,
-                        timeout=130,
-                        capture_output=True,
-                    )
-                except Exception as exc:
-                    note("官方 Mode 9 回零失败 · " + str(exc)[:160])
-                    return {
-                        "status": "failed",
-                        "message": "官方 Mode 9 回零失败，请查看设备诊断",
-                    }
-                note("官方 Mode 9 回零完成")
-                return {"status": "success", "message": "官方 Mode 9 → Mode 1 回零完成"}
-
             if active or allowed():
                 raise ValueError(allowed() or "正在执行")
             job = body["job"]

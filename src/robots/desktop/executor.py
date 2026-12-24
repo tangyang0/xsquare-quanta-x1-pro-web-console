@@ -418,7 +418,7 @@ with ExitStack() as e:
                     audit.append(pose.tolist())
                     grip_audit.append(gripper.tolist())
             parts.append((name, steps))
-        if desktop and not any(name == "mode9_home" for name, _ in parts):
+        if desktop:
             from src.robots.desktop.workcell import audit as audit_path
 
             (checks.audit if checks else audit_path)(cfg, start, audit, grip_audit)
@@ -470,7 +470,8 @@ with ExitStack() as e:
             log("action", name)
             if name == "mode9_home":
                 official_mode9_home()
-                return True
+                sess.check()
+                continue
             if isinstance(p, np.ndarray):
                 if max(abs(safe() - p[0, 1:])) > 0.036:
                     raise RuntimeError("start deviation")

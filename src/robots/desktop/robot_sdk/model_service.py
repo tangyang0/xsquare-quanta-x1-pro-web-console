@@ -13,6 +13,19 @@ from xml.etree import ElementTree as ET
 import numpy as np
 
 
+def closed_sample(value, observed, reference):
+    """Match a measured closed encoder value within one count, never a target alone."""
+    step = 0.000382
+    return (
+        reference is not None
+        and -0.006 <= reference < 0
+        and value < 0 and observed < 0
+        and abs(value - reference) <= step
+        and abs(observed - reference) <= step
+        and abs(value - observed) <= step
+    )
+
+
 def box_array(boxes):
     """Explicitly empty scenes have zero (center, size) pairs."""
     if not isinstance(boxes, dict):
@@ -75,6 +88,7 @@ class Model:
         self.finger_boxes = {}
         self.finger_vertices = {}
         self.feedback = None
+        self.closed_readings = workcell.get("closed_encoder_rad", {})
         box_array(workcell["boxes"])
         boxes = distinct_boxes(workcell["boxes"])
         self.obstacles = box_array(boxes)
@@ -243,7 +257,7 @@ class Model:
                     -0.002 <= q[key] < 0
                     and -0.002 <= observed <= 0.0002
                     and abs(q[key] - observed) <= 0.000382
-                ):
+                ) or closed_sample(q[key], observed, self.closed_readings.get(key)):
                     q[key] = 0.0
         if any(
             not math.isfinite(q[n]) or not lo <= q[n] <= hi

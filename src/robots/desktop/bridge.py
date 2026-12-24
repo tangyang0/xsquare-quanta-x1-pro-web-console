@@ -203,7 +203,7 @@ def run_action(c, job=None):
                     if not select.select([0], [], [], 2)[0] or not os.read(0, 4096):
                         raise RuntimeError("控制连接中断")
                     alive = time.monotonic()
-                    deadline = alive + 100
+                    deadline = alive + (140 if job["kind"] == "zero" else 100)
                     sent = done = False
                     p.stdin.write(b"refresh\n")
                     continue
@@ -314,30 +314,6 @@ def main():
             ],
             check=True,
         )
-    elif op == "official-home":
-        for mode in (9, 1):
-            shell = (
-                "source /opt/xr/bot/setup.bash && "
-                "ros2 service call /realtime_controller_manager/switch_controller_mode "
-                f'protocol/srv/SwitchControllerMode "{{mode: {mode}}}"'
-            )
-            result = subprocess.run(
-                [
-                    "docker",
-                    "exec",
-                    "-i",
-                    c["containers"]["tools"],
-                    "bash",
-                    "-lc",
-                    shell,
-                ],
-                text=True,
-                capture_output=True,
-                timeout=90 if mode == 9 else 30,
-            )
-            if result.returncode or "status=1" not in result.stdout:
-                raise RuntimeError(f"官方 Mode {mode} 失败: {result.stderr[-300:]}")
-        print("WEB_ACTION_COMPLETE", flush=True)
     elif op == "standby":
         run_action(c)
     elif op == "action":
