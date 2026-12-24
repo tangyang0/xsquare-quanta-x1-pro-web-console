@@ -315,7 +315,6 @@ def main():
             check=True,
         )
     elif op == "official-home":
-
         base = [
             "docker",
             "exec",
