@@ -16,3 +16,10 @@ wheels/
 /*.png
 /evidence/
 /joint-verification-report.json
+
+# Per-device configuration and build caches
+/config/local/
+*.local.json
+*.local.urdf
+.ruff_cache/
+.DS_Store

@@ -1,0 +1,94 @@
+{
+  "hostname": "",
+  "motion_enabled": false,
+  "containers": {
+    "sdk": "",
+    "tools": "",
+    "client": ""
+  },
+  "arms": {
+    "left": {
+      "joint_names": [
+        "left_arm_joint1",
+        "left_arm_joint2",
+        "left_arm_joint3",
+        "left_arm_joint4",
+        "left_arm_joint5",
+        "left_arm_joint6"
+      ],
+      "lower": [
+        -2.792,
+        0.0,
+        -2.7925,
+        -1.57,
+        -1.4,
+        -1.745
+      ],
+      "upper": [
+        2.792,
+        3.44,
+        0.0,
+        1.57,
+        1.4,
+        1.745
+      ],
+      "base_xyz": null,
+      "base_rpy": null,
+      "tool_xyz": [
+        0.217,
+        0,
+        -0.01
+      ]
+    },
+    "right": {
+      "joint_names": [
+        "right_arm_joint1",
+        "right_arm_joint2",
+        "right_arm_joint3",
+        "right_arm_joint4",
+        "right_arm_joint5",
+        "right_arm_joint6"
+      ],
+      "lower": [
+        -2.792,
+        0.0,
+        -2.7925,
+        -1.57,
+        -1.4,
+        -1.745
+      ],
+      "upper": [
+        2.792,
+        3.44,
+        0.0,
+        1.57,
+        1.4,
+        1.745
+      ],
+      "base_xyz": null,
+      "base_rpy": null,
+      "tool_xyz": [
+        0.217,
+        0,
+        -0.01
+      ]
+    }
+  },
+  "profile": "desktop",
+  "ssh_alias": "quanta-desktop",
+  "camera_url": "http://127.0.0.1:8088/api/camera/",
+  "motion": {
+    "tcp_mps": 0.3,
+    "joint_rad_s": 1.12,
+    "joint_rad_s2": 3.91,
+    "grip_max": 0.31,
+    "mode9": false
+  },
+  "controllers": {
+    "left_arm_joint": "left_arm_joint_controller",
+    "right_arm_joint": "right_arm_joint_controller",
+    "left_gripper": "left_gripper_controller",
+    "right_gripper": "right_gripper_controller",
+    "safety": "safety_controller"
+  }
+}
